@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import lmdb
 import numpy as np
+from src.training import seed_policy
 import torch
 from torch_geometric.data import Data as GraphData
 from src.dataset.glt_dual import glt_2d_collate,dual_glt_collate
@@ -123,7 +124,7 @@ def collate(samples):
 
 def loader(ds,indices,shuffle=False,seed=42):
     return torch.utils.data.DataLoader(torch.utils.data.Subset(ds,indices),batch_size=24,shuffle=shuffle,num_workers=0,
-        drop_last=False,collate_fn=collate,generator=torch.Generator().manual_seed(seed) if shuffle else None)
+        drop_last=False,collate_fn=collate,generator=torch.Generator().manual_seed(seed) if shuffle or seed_policy.ordinary() else None)
 
 
 def validate_missing_inventory(missing,total=5875,available=5860):

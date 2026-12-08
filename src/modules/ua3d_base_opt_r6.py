@@ -1,4 +1,5 @@
 """Independent r6 adapters; existing scientific modules are read-only dependencies."""
+from src.training import seed_policy
 import copy
 import math
 import torch
@@ -56,8 +57,7 @@ class BaseOptFuse(native.PaperFuse):
         else:
             set_dropout(self.o8,self.ft['p2']);set_dropout(self.encoder3d,self.ft['p3'])
             set_dropout(self.fp_encoder,self.ft['pfp']);set_dropout(self.head,self.ft['phead'])
-            with torch.random.fork_rng(devices=[]):
-                torch.default_generator.manual_seed(20261026)
+            with seed_policy.initialization_rng(20261026):
                 if self.ft['fusion']=='residual':
                     self.residual=nn.Linear(768,256)
                     nn.init.zeros_(self.residual.weight);nn.init.zeros_(self.residual.bias)
@@ -106,10 +106,11 @@ class BaseOptFuse(native.PaperFuse):
     def pretrain_result(self,batch,labels):
         z,atoms,bonds=self.encode_modalities(batch,labels);data=batch.two_d;graphs=len(batch.availability)
         selected=labels['atom_selected'];selected3=labels['token_selected']&(data.bond_length_weight>0)
-        logits=self.atom_head(atoms[selected]);logits3=self.line_head(bonds[selected3])
+        states3,targets3=self.line_head_inputs(bonds[selected3],labels['token_label'][selected3])
+        logits=self.atom_head(atoms[selected]);logits3=self.line_head(states3)
         with torch.autocast(atoms.device.type,enabled=False):
             loss=nn.functional.cross_entropy(logits.float(),labels['atom_label'][selected],reduction='none')
-            loss3=nn.functional.cross_entropy(logits3.float(),labels['token_label'][selected3],reduction='none')
+            loss3=nn.functional.cross_entropy(logits3.float(),targets3,reduction='none').to(atoms.device,non_blocking=True)
             sums={};counts={}
             sums['mask_2d'],counts['mask_2d']=native.task_sum(loss,data.canonical_graph_index[selected],graphs)
             sums['mask_3d'],counts['mask_3d']=native.task_sum(loss3,data.bond_batch[selected3],graphs,data.bond_length_weight[selected3])
@@ -138,7 +139,7 @@ def ft_state(package,model):
     wanted={k:v for k,v in package['state_dict'].items() if not k.startswith(('atom_head.','line_head.','QFP.'))}
     expected={k for k in model.state_dict() if not k.startswith(('fusion.','head.','residual.','modalnorm.'))}
     if set(wanted)!=expected:raise ValueError('explicit PT/FT state set mismatch')
-    for name in (*NATIVE,*native.modal_modules('TMOL3M').keys()):
+    for name in dict.fromkeys(k.split('.', 1)[0] for k in wanted):
         prefix=name+'.';strict_module_state(getattr(model,name),{k[len(prefix):]:v for k,v in wanted.items() if k.startswith(prefix)})
 
 def initialize_ft(package,head,recipe):

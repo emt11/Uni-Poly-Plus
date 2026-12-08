@@ -1,4 +1,5 @@
 """Strict numerical execution and exact evidence comparison; no scientific operator replacements."""
+from src.training import seed_policy
 import copy
 import importlib.metadata
 import os
@@ -10,7 +11,7 @@ import torch
 from src.modules.ua3d_base_opt_r6 import (BaseOptFuse,CONFIG,DEFAULT_FT,NATIVE,TASKS,native,
     initialize_ft,optimizer_ft,strict_module_state,pt_config,validate_package)
 
-DET_ENV=dict(CUBLAS_WORKSPACE_CONFIG=':4096:8',PYTHONHASHSEED='20261028')
+DET_ENV=dict(CUBLAS_WORKSPACE_CONFIG=':4096:8',PYTHONHASHSEED=seed_policy.hash_seed())
 
 def numerical_state():
     return dict(deterministic=torch.are_deterministic_algorithms_enabled(),warn_only=torch.is_deterministic_algorithms_warn_only_enabled(),

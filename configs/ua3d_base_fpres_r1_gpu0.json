@@ -1,0 +1,35 @@
+{
+  "tasks": [
+    "eea",
+    "egb",
+    "egc",
+    "ei",
+    "eps",
+    "nc",
+    "xc"
+  ],
+  "folds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "source_downstream": "data/processed/mcl_ph_r4_20260930/downstream_direct_01.staging",
+  "source_split": "data/splits/mips_paper5_outer",
+  "readonly_downstream_cache": "artifacts/ua3d_pcgr_sources_20261111/r1/inputs",
+  "gpu_uuid": "GPU-d57d4b9e-0c37-7854-f08b-7bf43759717c",
+  "gpu_index": 0,
+  "reference_macro": 0.804675462276949,
+  "target": 0.805,
+  "plan": "UA3D-BASE-FPRES-20261120-01",
+  "revision": "r1",
+  "parent": "results/ua3d_base_ptmid_20261119/r2",
+  "candidate": "MID50_FPRES",
+  "control": "MID50",
+  "ridge": 1.0,
+  "fit_scope": "train_indices",
+  "base_seed": 42,
+  "output": "results/ua3d_base_fpres_20261120/r1",
+  "logs": "logs/ua3d_base_fpres_20261120/r1"
+}

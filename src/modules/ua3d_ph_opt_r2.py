@@ -1,4 +1,4 @@
-"""Batched P-only execution; state keys, parameters and original ALIGN unchanged."""
+"""Historical P-only implementation retained for reference. Its PH dependencies were retired."""
 import time
 import torch
 from src.modules import ua3d_ph_r2 as old

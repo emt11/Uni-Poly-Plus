@@ -7,6 +7,7 @@ has no FP field at all, no FP head exists, and constructing this config with an
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 import math
+import os
 from pathlib import Path
 import torch
 from torch import nn
@@ -184,8 +185,23 @@ def branch_deterministic_rng(seed, device=None):
     if device is not None and device.type == 'cuda':
         index = device.index if device.index is not None else torch.cuda.current_device()
         devices = [torch.device('cuda', index)]
+    if devices and os.environ.get('UNI_OPT_DATA_PARALLEL') == '1':
+        # Each replica's branch uses only CUDA random operations. CPU RNG is
+        # process-wide and must not be forked by concurrent replica threads.
+        generator = torch.cuda.default_generators[devices[0].index]
+        previous = generator.get_state()
+        try:
+            generator.manual_seed(int(seed) % STREAM_MODULUS)
+            yield
+        finally:
+            generator.set_state(previous)
+        return
     with torch.random.fork_rng(devices=devices):
-        torch.manual_seed(int(seed) % STREAM_MODULUS)
+        value = int(seed) % STREAM_MODULUS
+        torch.default_generator.manual_seed(value)
+        if devices:
+            with torch.cuda.device(devices[0]):
+                torch.cuda.manual_seed(value)
         yield
 
 

@@ -55,10 +55,11 @@ def apply_atom_corruption(data, generator, ratio):
     return selected
 
 
-def prepare_arm_sample(template, *, config, seed, position):
+def prepare_arm_sample(template, *, config, seed, position, generator=None):
     if not isinstance(config, NoFPAlignConfig):
         raise ValueError('arm sample requires the no-FP config')
-    mask_generator, geometry_generator = split_sample_generators(seed, position)
+    mask_generator, geometry_generator = (split_sample_generators(seed, position) if generator is None
+                                          else (generator, generator))
     clean = template['clean']
     data = clean.clone()
     positions = template['positions'].clone()

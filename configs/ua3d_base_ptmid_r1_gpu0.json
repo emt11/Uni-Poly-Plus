@@ -1,0 +1,49 @@
+{
+  "source": "results/ua3d_base_scratch3_20261116/r1/repairs/bootstrap_r2",
+  "tasks": [
+    "eea",
+    "egb",
+    "egc",
+    "ei",
+    "eps",
+    "nc",
+    "xc"
+  ],
+  "folds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "source_downstream": "data/processed/mcl_ph_r4_20260930/downstream_direct_01.staging",
+  "source_split": "data/splits/mips_paper5_outer",
+  "readonly_downstream_cache": "artifacts/ua3d_pcgr_sources_20261111/r1/inputs",
+  "gpu_uuid": "GPU-d57d4b9e-0c37-7854-f08b-7bf43759717c",
+  "gpu_index": 0,
+  "reference_macro": 0.804675462276949,
+  "target": 0.805,
+  "ft_concurrency": 1,
+  "ft_restarts": 2,
+  "test_retries": 2,
+  "plan": "UA3D-BASE-PTMID-20261119-01",
+  "revision": "r1",
+  "parent": "results/ua3d_base_gate_fp_20261118/r1/repairs/bounded_reader_r3",
+  "arms": [
+    "C0_GPU0",
+    "MID50"
+  ],
+  "output": "results/ua3d_base_ptmid_20261119/r1",
+  "logs": "logs/ua3d_base_ptmid_20261119/r1",
+  "limits": {
+    "ft_starts": 107,
+    "ft_attempted_updates": 180740,
+    "test_starts": 107,
+    "test_rows": 18977,
+    "final_cpu_suites": 1
+  },
+  "historical_consumption": {
+    "source_attempted_updates": 593720,
+    "source_completed_updates": 593715
+  }
+}

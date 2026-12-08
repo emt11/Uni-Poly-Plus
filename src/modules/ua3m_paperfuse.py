@@ -1,6 +1,8 @@
 """UA-native three-modal paper adapters; fingerprint inputs have no decoder."""
+from src.training import seed_policy
 import math
 from contextlib import nullcontext
+from copy import copy
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -88,8 +90,7 @@ class Tmol3MGating(nn.Module):
 
 def modal_modules(arm):
     if arm not in ARMS:raise ValueError('unregistered arm')
-    with torch.random.fork_rng(devices=[]):
-        torch.default_generator.manual_seed(SEED)
+    with seed_policy.initialization_rng(SEED):
         modules=nn.ModuleDict(dict(A2=nn.Linear(512,256),A3=nn.Linear(512,256)))
         if arm=='UNI3M':modules['fp_encoder']=nn.Linear(2048,256)
         else:
@@ -115,8 +116,7 @@ class PaperFuse(nn.Module):
             self.atom_head=nn.Sequential(nn.Linear(512,256),nn.GELU(),nn.Linear(256,101))
             self.line_head=nn.Sequential(nn.Linear(512,256),nn.GELU(),nn.Linear(256,25755))
         else:
-            with torch.random.fork_rng(devices=[]):
-                torch.default_generator.manual_seed(SEED)
+            with seed_policy.initialization_rng(SEED):
                 self.fusion=Uni3MFusion() if arm=='UNI3M' else Tmol3MGating()
                 self.head=property_head(.1 if arm=='UNI3M' else .5)
             # Native mask token remains in its native module state, but has no FT objective.
@@ -138,6 +138,24 @@ class PaperFuse(nn.Module):
         values=state.get('counters',[])
         if len(values)!=3 or any(type(k) is not int or not 0<=k<=60000 for k in values):raise ValueError('stream counter mismatch')
         self.counters=list(values)
+    def encode_3d(self, data, labels=None):
+        device = self.encoder3d.mask_token.device
+        if data.bond_type.device != device:
+            data = copy(data).to(device, non_blocking=True)
+            if labels is not None:
+                labels = {key: value.to(device, non_blocking=True) if torch.is_tensor(value) else value
+                          for key, value in labels.items()}
+        with self.rng_context(1, device):
+            return self.encoder3d(data, labels)
+
+    def encode_fp(self, fp, device):
+        with self.rng_context(2, device):
+            return self.fp_encoder(fp.to(device, dtype=torch.float32, non_blocking=True))
+
+    def line_head_inputs(self, states, targets):
+        device = next(self.line_head.parameters()).device
+        return states.to(device, non_blocking=True), targets.to(device, non_blocking=True)
+
     def encode_modalities(self,batch,labels=None):
         if self.pretraining:
             for branch in range(3):modal_seed(branch,self.counters[branch])
@@ -146,16 +164,27 @@ class PaperFuse(nn.Module):
         if fp.shape!=(len(batch.availability),2048) or not ((fp==0)|(fp==1)).all() or not ((fp.sum(-1)>0)&(fp.sum(-1)<2048)).all():raise ValueError('invalid binary FP input')
         if labels is not None and 'fp_target' in labels:raise ValueError('FP prediction target forbidden')
         device=fp.device
+        split_3d = batch.three_d is not None and self.encoder3d.mask_token.device != device
+        encoded_3d = self.encode_3d(batch.three_d, labels) if split_3d else None
+        fp_device = next(self.fp_encoder.parameters()).device
+        zfp = self.encode_fp(fp, fp_device) if fp_device != device else None
         with self.rng_context(0,device):atoms,_=self.o8(batch.two_d)
         h2=self.norm2(mean_pool(atoms,batch.two_d.canonical_graph_index,len(fp)))
         bonds=None;h3=h2.new_zeros((len(fp),512))
-        if batch.three_d is not None:
-            with self.rng_context(1,device):bonds,graphs,valid=self.encoder3d(batch.three_d,labels)
+        if batch.three_d is not None and not split_3d:
+            bonds,graphs,valid=self.encode_3d(batch.three_d,labels)
             if not valid.all():raise ValueError('PASS 3D subbatch unexpectedly unavailable')
             h3=h3.index_copy(0,batch.three_d_rows,self.norm3(graphs))
-        with self.rng_context(2,device):zfp=self.fp_encoder(fp.float())
+        if zfp is None:
+            zfp = self.encode_fp(fp, fp_device)
+        if split_3d:
+            bonds,graphs,valid=encoded_3d
+            if not valid.all():raise ValueError('PASS 3D subbatch unexpectedly unavailable')
+            bonds=bonds.to(device,non_blocking=True)
+            h3=h3.index_copy(0,batch.three_d_rows,self.norm3(graphs.to(device,non_blocking=True)))
         if self.pretraining:self.counters=[k+1 for k in self.counters]
-        return [self.A2(h2),self.A3(h3)*batch.availability[:,1:2].to(h3),zfp],atoms,bonds
+        return [self.A2(h2),self.A3(h3)*batch.availability[:,1:2].to(h3),
+                zfp.to(device,non_blocking=True)],atoms,bonds
     def contrastive_features(self,z):return z if self.arm=='UNI3M' else [self.Q2(z[0].float()),self.Q3(z[1].float()),self.Q2(z[2].float())]
     def predict(self,batch):
         z,_,_=self.encode_modalities(batch);f,weights=self.fusion(z,batch.availability)
@@ -178,10 +207,11 @@ class PaperFuse(nn.Module):
     def pretrain_result(self,batch,labels):
         z,atoms,bonds=self.encode_modalities(batch,labels);data=batch.two_d;graphs=len(batch.availability)
         selected=labels['atom_selected'];selected3=labels['token_selected']&(data.bond_length_weight>0)
-        logits=self.atom_head(atoms[selected]);logits3=self.line_head(bonds[selected3])
+        states3,targets3=self.line_head_inputs(bonds[selected3],labels['token_label'][selected3])
+        logits=self.atom_head(atoms[selected]);logits3=self.line_head(states3)
         with torch.autocast(atoms.device.type,enabled=False):
             loss=F.cross_entropy(logits.float(),labels['atom_label'][selected],reduction='none')
-            loss3=F.cross_entropy(logits3.float(),labels['token_label'][selected3],reduction='none')
+            loss3=F.cross_entropy(logits3.float(),targets3,reduction='none').to(atoms.device,non_blocking=True)
             sums={};counts={};sums['mask_2d'],counts['mask_2d']=task_sum(loss,data.canonical_graph_index[selected],graphs)
             sums['mask_3d'],counts['mask_3d']=task_sum(loss3,data.bond_batch[selected3],graphs,data.bond_length_weight[selected3])
             align,n=alignment_terms(self.contrastive_features(z),batch.availability,batch.identity,self.arm);sums.update(align);counts.update(n)
