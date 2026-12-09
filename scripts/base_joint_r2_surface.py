@@ -170,7 +170,7 @@ def main():
             moved = perm!=np.arange(len(perm))
             if not np.array_equal(z,z[perm]) or not np.array_equal(valid,valid[perm]) or len(set(perm))!=len(perm):
                 raise ValueError('within-element canonical shuffle mismatch')
-            combined = np.column_stack((tokens(sid,False)[0],result))
+            combined = np.column_stack((tokens(sid,False)[0][:,:-len(FIELDS)],result))
             changed = np.any(combined!=combined[perm],axis=1)
             counts.update(structures=1,vertices=vertices,faces=faces,grid_points=grid,canonical_atoms=len(valid),
                           mapped_atoms=int(valid.sum()),moved_atoms=int(moved.sum()),
