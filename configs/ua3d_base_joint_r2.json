@@ -1,0 +1,27 @@
+{
+  "plan": "UA3D-BASE-JOINT-R2",
+  "starting_dev": "d213f2f36876b5666732d8483c395f9f911142c9",
+  "branch": "experiment/surface-taskloss-joint-r2",
+  "wall_hours": 10,
+  "gpu_devices": [0, 1, 2, 3],
+  "maximum_pt_per_device": 2,
+  "maximum_ft_and_test_per_device": 4,
+  "pt_updates": 0,
+  "physical_ft": 445,
+  "physical_test": 445,
+  "seeds": [42, 43, 44],
+  "parent_macro": 0.7946678116376727,
+  "parent_sha256": "5aafa8ca039e91216813233fdb1b4df6f63a815edc4293808b8223bebc7ad3ff",
+  "pt_sha256": "6a0457bf5d575dac594286f71bc9e5f6d096d9d2493aa3b4ec18f3aaf4406637",
+  "seed42_r0_macro": 0.8022745882449447,
+  "absolute_target": 0.805,
+  "project_delta": 0.010,
+  "positive_retention_delta": 0.003,
+  "surface": {
+    "encoder_width": 128,
+    "initial_gate_bias": -4,
+    "min_outward_face_fraction": 0.99,
+    "entropy_bins": 16,
+    "shuffle_seed": 42
+  }
+}
