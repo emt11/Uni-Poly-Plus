@@ -13,6 +13,8 @@ PLAN = CFG['plan']
 REL = Path('ua3d_task_adaptive_ft_20261210/r1')
 OUT, LOG = HOME/'results'/REL, HOME/'logs'/REL
 REGISTRY, MANIFEST = OUT/'registry.json', OUT/'dispatch.json'
+HANDOFF = OUT/'gpu_handoff.json'
+PAUSE = OUT/'gpu_handoff_pause.json'
 SEARCH = CFG['arms']
 FIVE = range(5)
 
@@ -21,12 +23,22 @@ def specs(task):
     return {arm: phasespec(arm, **patch) for arm, patch in SEARCH[task].items()}
 
 
+def devices():
+    return tuple(read(HANDOFF)['physical_gpus']) if HANDOFF.exists() else (2,)
+
+
+def execution_commits():
+    return (read(REGISTRY)['execution_commit'], read(HANDOFF)['execution_commit']) if HANDOFF.exists() else (
+        read(REGISTRY)['execution_commit'],)
+
+
 def config(spec, task, fold):
     reg = read(REGISTRY)
-    if commit() != reg['execution_commit']:
+    current = commit()
+    if current != execution_commits()[-1]:
         raise ValueError('training SHA changed after registration')
     return dict(plan=PLAN, revision='r1', spec=spec, task=task, fold=fold,
-                seed=spec['fit']['root_seed']+fold, execution_commit=reg['execution_commit'],
+                seed=spec['fit']['root_seed']+fold, execution_commit=current,
                 parent=reg['parents'][fold_key(task, fold)], cache=str(CACHE), split=str(SPLITS),
                 precision='FP32 DET', selection='earliest strict minimum validation RMSE',
                 shared_trainable=list(SHARED), joint_trainable=list(NATIVE), architecture=r6.CONFIG)

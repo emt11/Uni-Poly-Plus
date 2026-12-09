@@ -11,7 +11,7 @@ from scripts.base_optimization_r1_protocol import TASKS, phasespec, sha, write
 from scripts.task_adaptive_ft_r1_analysis import diagnostic, fitted, read_cache
 from scripts.task_adaptive_ft_r1_protocol import (
     CFG, CODE, FIVE, FOLDS, LOG, MANIFEST, OUT, PLAN, REGISTRY, SEARCH, SPLITS,
-    choose, commit, fold_key, read, specs,
+    choose, commit, devices, execution_commits, fold_key, read, specs,
 )
 from src.training.glt_dual_runtime import require_tmux
 
@@ -31,7 +31,7 @@ def register(phase, arm, entry):
 
 
 def schedule(stage, phase, units):
-    run_phase(stage, phase, units=units, out=OUT, log=LOG, plan=PLAN, module=WORKER)
+    run_phase(stage, phase, units=units, out=OUT, log=LOG, plan=PLAN, module=WORKER, devices=devices())
 
 
 def search(registry, control):
@@ -84,13 +84,17 @@ def freeze_and_test(registry):
         compared_archives='historical TEST was audited separately; task selection reads validation only')
     write(OUT/'task_config_selection.json', selection)
 
-    new = {arm: values['units'] for outcome in outcomes.values()
-           for arm, values in outcome['candidates'].items() if arm != outcome['control']}
     confirmations = [f'S{s}' for s in CFG['root_seeds'][1:]]
     for group, seed in zip(confirmations, CFG['root_seeds'][1:], strict=True):
         recipes = {t: phasespec(base_configs[t]['id'], base_configs[t], root_seed=seed) for t in TASKS}
         register('fit', group, dict(task_specs=recipes))
     schedule('seed_confirmation', 'fit', [(name,t,f) for t,f in FOLDS for name in confirmations])
+    finalize(control, outcomes, base_configs, confirmations)
+
+
+def finalize(control, outcomes, base_configs, confirmations):
+    new = {arm: values['units'] for outcome in outcomes.values()
+           for arm, values in outcome['candidates'].items() if arm != outcome['control']}
     new.update({group: fitted(group, FOLDS) for group in confirmations})
 
     cache = read_cache()
@@ -112,7 +116,8 @@ def freeze_and_test(registry):
     for task,fold in FOLDS:
         row = outcomes.get(task)
         final_map['S42'][fold_key(task,fold)] = row['selected'] if row and row['selected'] != row['control'] else 'R0'
-    frozen = dict(plan=PLAN, execution_commit=commit(), time=time.time(), task_configs=base_configs,
+    frozen = dict(plan=PLAN, execution_commit=commit(), executions=list(execution_commits()),
+                  time=time.time(), task_configs=base_configs,
                   final_map=final_map, units=frozen_units)
     write(OUT/'frozen.json', frozen)
     for arm, units in new.items():
@@ -148,15 +153,23 @@ def main():
             with SHARED_GPU_LOCK.open('a') as lease:
                 fcntl.flock(lease, fcntl.LOCK_EX)
                 freeze_and_test(read(REGISTRY))
-            status('audit', 'cpu', 'RUNNING', out=OUT, plan=PLAN)
-            cpu('audit', log=LOG, module=ANALYSIS)
-            status('closeout', 'complete', 'COMPLETE', out=OUT, plan=PLAN, started=start,
-                   logs_and_results_bytes=disk_usage(), independent_review='PENDING')
+            complete(start)
         except BaseException:
-            failure = read(OUT/'status.json')
-            failure.update(status='FAILED', time=time.time(), error=traceback.format_exc())
-            write(OUT/'status.json', failure)
+            record_failure()
             raise
+
+
+def complete(start):
+    status('audit', 'cpu', 'RUNNING', out=OUT, plan=PLAN)
+    cpu('audit', log=LOG, module=ANALYSIS)
+    status('closeout', 'complete', 'COMPLETE', out=OUT, plan=PLAN, started=start,
+           logs_and_results_bytes=disk_usage(), independent_review='PENDING')
+
+
+def record_failure():
+    failure = read(OUT/'status.json')
+    failure.update(status='FAILED', time=time.time(), error=traceback.format_exc())
+    write(OUT/'status.json', failure)
 
 
 if __name__ == '__main__':

@@ -14,7 +14,7 @@ from scripts.base_optimization_r1_protocol import (
     CACHE, CFG, DOWN, LOG, MUTABLE, NATIVE, OUT, PLAN, SCHEMA, SHARED, SPLITS,
     config, fold_key, folder, phasespec, read, sha, write,
 )
-from scripts.periodic_opt_device import PHYSICAL, UUID, initialize
+from scripts.periodic_opt_device import PHYSICAL, UUID, UUIDS, initialize
 from src.dataset.ua3d_base_scratch3_r1 import Data
 from src.dataset.ua3m_paperfuse import collate
 from src.modules import ua3d_base_opt_r6 as r6
@@ -253,10 +253,10 @@ def load_elected(model, cfg, unit):
     return pack['scaler']
 
 
-def run(phase, name, task, fold, *, out=OUT, configure=config, save_train=False):
+def run(phase, name, task, fold, *, out=OUT, configure=config, save_train=False, devices=(2,)):
     require_tmux()
-    if PHYSICAL != CFG['physical_gpu'] or UUID != CFG['gpu_uuid']:
-        raise ValueError('GPU2 worker identity mismatch')
+    if PHYSICAL not in devices or UUID != UUIDS[str(PHYSICAL)]:
+        raise ValueError('worker GPU is outside the registered physical device map')
     manifest = read(out/'dispatch.json')
     selected = manifest[phase][name]
     spec = selected['task_specs'][task] if 'task_specs' in selected else selected['spec']

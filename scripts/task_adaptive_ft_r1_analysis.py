@@ -14,15 +14,15 @@ from scripts.base_optimization_r1_analysis import (
     checked_exit, history, job, paired, parent_inventory, resource_totals, trained_units, verify_r0,
 )
 from scripts.base_optimization_r1_fold import MatchedBase, optimizer_ft, pack_read, scheduler_for
-from scripts.base_optimization_r1_protocol import DOWN, PARENT, TASKS, write
+from scripts.base_optimization_r1_protocol import DOWN, PARENT, TASKS, sha, write
 from scripts.task_adaptive_ft_r1_protocol import (
     BASE, CACHE, CFG, CODE, FOLDS, LOG, OUT, PLAN, PRIOR, PRIOR_LOG, REGISTRY, SEARCH, SPLITS,
-    commit, fold_key, read, specs,
+    commit, devices, execution_commits, fold_key, read, specs,
 )
+from scripts.periodic_opt_device import UUIDS
 from src.dataset.ua2d_a020_fp_fusion import source_rows
 from src.training.ua2d_a020_fp_fusion import transform
 from src.training.ua3m_paperfuse import summary
-from scripts.base_optimization_r1_protocol import sha
 
 METRICS = ('r2', 'rmse', 'mae')
 
@@ -79,11 +79,12 @@ def formal_unit(root, logs, arm, task, fold, sealed, parent, frozen, *, expected
 
     key = fold_key(task, fold)
     path = root/'test'/arm/task/f'fold{fold}'
-    receipt, state = job('test', arm, task, fold, out=root, log=logs)
+    permitted = devices() if expected_recipe else (2,)
+    receipt, state = job('test', arm, task, fold, out=root, log=logs, devices=permitted)
     indices = sorted(split(task)['folds'][fold]['test_indices'])
     if (indices != sealed['indices'] or not frozen < receipt['start']
             or state['test_rows'] != len(indices) or state['attempted_updates'] or state['completed_updates']
-            or state['device']['uuid'] != CFG['gpu_uuid']):
+            or state['device']['uuid'] != receipt['gpu_uuid']):
         raise ValueError(f'TEST chronology, GPU, cohort or updates: {arm}/{key}')
     if sha(sealed['best']) != sealed['sha256']:
         raise ValueError(f'TEST BEST SHA mismatch: {arm}/{key}')
@@ -94,7 +95,10 @@ def formal_unit(root, logs, arm, task, fold, sealed, parent, frozen, *, expected
     if expected_recipe:
         spec = sealed['test_spec']
         actual = read(path/'config.json')
-        if actual != config(spec, task, fold) or pack['config'] != actual:
+        fit_origin = pack['config']['execution_commit']
+        if (actual != config(spec, task, fold) or receipt['execution_commit'] != actual['execution_commit']
+                or fit_origin not in execution_commits()
+                or pack['config'] != {**actual, 'execution_commit': fit_origin}):
             raise ValueError(f'TEST configuration or original parent identity: {arm}/{key}')
     pred = path/'predictions.npz'
     recalculated, _ = check_predictions(pred, task, indices, parent['scaler'], sealed)
@@ -309,7 +313,7 @@ def preflight():
 
 
 def fitted(arm, folds):
-    units = trained_units(arm, folds=folds, out=OUT, log=LOG)
+    units = trained_units(arm, folds=folds, out=OUT, log=LOG, devices=devices())
     for key, unit in units.items():
         directory = Path(unit['best']).parent
         if len(Path(unit['history']).read_text().splitlines()) != unit['train_epochs']:
@@ -345,12 +349,14 @@ def audit():
                     raise ValueError('R0 checkpoint or predictions changed since preflight')
             else:
                 record = formal_unit(OUT, LOG, arm, task, fold, unit, parent, frozen['time'])
-                _, trade = job('fit', arm, task, fold, out=OUT, log=LOG)
+                ft, trade = job('fit', arm, task, fold, out=OUT, log=LOG, devices=devices())
                 fit = unit['test_spec']['fit']
                 ids = split(task)['folds'][fold]
                 steps = math.ceil(len(ids['train_indices'])/fit['batch'])*fit['epochs']
                 if (trade['completed_updates'], trade['attempted_updates'], trade['train_eval_rows'],
-                    trade['device']['uuid']) != (steps, steps, len(ids['train_indices']), CFG['gpu_uuid']):
+                    trade['device']['uuid']) != (steps, steps, len(ids['train_indices']), ft['gpu_uuid']) or (
+                        ft['execution_commit'] != unit['checkpoint_config']['execution_commit']
+                        or ft['end'] >= frozen['time']):
                     raise ValueError('training receipt changed or budget incomplete')
                 for artifact, digest in [('history', 'history_sha256'), ('validation_prediction','validation_sha256'),
                                          ('train_prediction','train_prediction_sha256')]:
@@ -389,7 +395,8 @@ def audit():
     target = CFG['absolute_target']
     gains = [v-formal['R0']['metrics']['r2']['macro'] for v in macros]
     result = dict(plan=PLAN, execution_commit=commit(), performance_target=target, parent_macro=BASE['parent_macro'],
-        r0_macro=BASE['historical_control_macro'], formal=formal, specialized_formal=specialized,
+        r0_macro=BASE['historical_control_macro'], execution_commits=list(execution_commits()),
+        physical_gpus=list(devices()), formal=formal, specialized_formal=specialized,
         task_configs=frozen['task_configs'], resources=resources, seeds=seed_rows,
         target_met=macros[0]>=target, all_seeds_target_met=min(macros)>=target,
         stable_positive_vs_r0=min(gains)>0, performance_pass=gains[0]>=.010,
@@ -402,7 +409,8 @@ def audit():
         formal_groups=4, formal_assignment_rows=23500, physical_test_folds=110,
         physical_test_rows=sum(x['rows'] for x in current_tests), r0_reused_folds=35,
         newly_trained_folds=110, new_ft_test_exits=[0], all_predictions_recomputed=True,
-        parent_and_best_sha256_verified=True, gpu_uuid=CFG['gpu_uuid'], independent_review='PENDING'))
+        parent_and_best_sha256_verified=True, gpu_uuids={
+            str(card): UUIDS[str(card)] for card in devices()}, independent_review='PENDING'))
 
 
 if __name__ == '__main__':

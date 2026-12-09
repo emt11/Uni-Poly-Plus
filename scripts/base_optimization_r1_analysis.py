@@ -17,6 +17,7 @@ from scripts.base_optimization_r1_protocol import (
     PARENT, PLAN, REGISTRY, SCHEMA, SPLITS, TASKS, commit, fold_key, folder, read,
     regularization_specs, sha, write,
 )
+from scripts.periodic_opt_device import UUIDS
 from src.dataset.ua2d_a020_fp_fusion import source_rows
 from src.modules import ua3d_base_opt_r6 as r6
 from src.training.ua2d_a020_fp_fusion import scaler_validate, transform
@@ -38,14 +39,15 @@ def history(path, epochs):
     return rows
 
 
-def job(phase, name, task, fold, *, out=OUT, log=LOG):
+def job(phase, name, task, fold, *, out=OUT, log=LOG, devices=(2,)):
     dest = out/phase/name/task/f'fold{fold}'
     p = log/phase/name/task/f'fold{fold}'
     row = read(p/'job.json')
     state = read(dest/'consumption.json')
     checked_exit(p/'worker.exit')
-    if ((row['exit'], row['unit'], row['physical_gpu'], row['gpu_uuid']) !=
-            (0, [name, task, fold], CFG['physical_gpu'], CFG['gpu_uuid'])
+    card = row['physical_gpu']
+    if (row['exit'] != 0 or row['unit'] != [name, task, fold] or card not in devices
+            or row['gpu_uuid'] != UUIDS[str(card)] or state['physical_gpu'] != card
             or state['status'] != 'COMPLETE' or state['pid'] != row['pid']
             or not row['start'] <= state['start_time'] <= state['end_time'] <= row['end']):
         raise ValueError(f'{phase} job receipt mismatch {name}/{task}/{fold}')
@@ -216,13 +218,13 @@ def preflight():
                                     optimizer_updates=0, pt_updates=0))
 
 
-def trained_units(name, *, prefix=False, folds=FOLDS, out=OUT, log=LOG):
+def trained_units(name, *, prefix=False, folds=FOLDS, out=OUT, log=LOG, devices=(2,)):
     registered = read(out/'dispatch.json')['fit'][name]
     units = {}
     for task, fold in folds:
         spec = registered['task_specs'][task] if 'task_specs' in registered else registered['spec']
         maximum = 90 if prefix else spec['fit']['epochs']
-        _, state = job('fit', name, task, fold, out=out, log=log)
+        _, state = job('fit', name, task, fold, out=out, log=log, devices=devices)
         root = out/'fit'/name/task/f'fold{fold}'
         dest = root/'prefix90' if prefix else root
         fit = spec['fit']
@@ -400,20 +402,27 @@ def formal_audit():
         registered_gpu=2, verified_predictions=True, verified_checkpoint_sha256=True))
 
 
+def merged_gpu_hours(rows):
+    total = lo = hi = 0.
+    for a,b in sorted((v['start_time'],v['end_time']) for v in rows):
+        if a > hi:
+            total += hi-lo
+            lo = a
+        hi = max(hi,b)
+    return (total+hi-lo)/3600
+
+
 def resource_totals(out_dir=OUT):
     out = {}
     for phase in ('gap','fit','test'):
         states = [read(path) for path in sorted((out_dir/phase).glob('*/*/fold*/consumption.json'))]
         if not states:
             continue
-        total = lo = hi = 0.
-        for a,b in sorted((v['start_time'],v['end_time']) for v in states):
-            if a > hi:
-                total += hi-lo
-                lo = a
-            hi = max(hi,b)
+        by_card = {card: merged_gpu_hours([v for v in states if v['physical_gpu']==card])
+                   for card in sorted({v['physical_gpu'] for v in states})}
         out[phase] = dict(folds=len(states), worker_hours=sum(v['end_time']-v['start_time'] for v in states)/3600,
-            gpu2_merged_hours=(total+hi-lo)/3600, peak_cuda_bytes=max(v['peak_cuda_bytes'] for v in states),
+            gpu2_merged_hours=by_card.get(2,0.), gpu_hours=sum(by_card.values()), gpu_hours_by_device=by_card,
+            peak_cuda_bytes=max(v['peak_cuda_bytes'] for v in states),
             updates=sum(v['completed_updates'] for v in states), train_row_draws=sum(v['train_rows'] for v in states),
             test_rows=sum(v['test_rows'] for v in states), train_eval_rows=sum(v['train_eval_rows'] for v in states))
     return out

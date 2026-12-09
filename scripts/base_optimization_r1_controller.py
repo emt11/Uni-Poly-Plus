@@ -16,6 +16,7 @@ from scripts.base_optimization_r1_protocol import (
     phasespec, read, regularization_specs, sha, write,
 )
 from scripts.opt_base_retrain_queue import admissible, resource_sample
+from scripts.periodic_opt_device import UUIDS
 from scripts.run_ua3d_base_ptmid_r1 import environment
 from src.training.glt_dual_runtime import require_tmux
 
@@ -52,10 +53,11 @@ def cpu(operation, *, log=LOG, module='scripts.base_optimization_r1_analysis'):
         raise RuntimeError(f'{operation} true exit {exit_code}')
 
 
-def spawn(phase, unit, *, out=OUT, log_dir=LOG, module='scripts.base_optimization_r1_fold'):
+def spawn(phase, unit, *, out=OUT, log_dir=LOG, module='scripts.base_optimization_r1_fold',
+          physical=GPU):
     arm, task, fold = unit
     env = environment()
-    env.update(CUDA_VISIBLE_DEVICES=str(GPU), UNI_OPT_PHYSICAL_GPU=str(GPU),
+    env.update(CUDA_VISIBLE_DEVICES=str(physical), UNI_OPT_PHYSICAL_GPU=str(physical),
         UNI_OPT_DATA_PARALLEL='0', UNI_OPT_MODEL_PARALLEL='0')
     cmd = [sys.executable,'-u','-m',module,phase,arm,task,str(fold)]
     path = log_dir/phase/arm/task/f'fold{fold}'
@@ -64,14 +66,14 @@ def spawn(phase, unit, *, out=OUT, log_dir=LOG, module='scripts.base_optimizatio
     with (path/'worker.log').open('xb') as log:
         p = subprocess.Popen(cmd,cwd=CODE,env=env,stdout=log,stderr=subprocess.STDOUT)
     record = dict(unit=list(unit), argv=cmd, cwd=str(CODE), start=start, pid=p.pid, phase=phase,
-        execution_commit=commit(), physical_gpu=GPU, gpu_uuid=CFG['gpu_uuid'], cuda_visible_devices=str(GPU),
+        execution_commit=commit(), physical_gpu=physical, gpu_uuid=UUIDS[str(physical)], cuda_visible_devices=str(physical),
         output=str(out/phase/arm/task/f'fold{fold}'), threads=2, loader_workers=0)
     write(path/'job.json',record)
     return p, path, record
 
 
 def run_phase(stage, phase, names=(), *, units=None, out=OUT, log=LOG, plan=PLAN,
-              module='scripts.base_optimization_r1_fold'):
+              module='scripts.base_optimization_r1_fold', devices=(GPU,)):
     backlog = deque(units if units is not None else ((arm,t,f) for t,f in FOLDS for arm in names))
     total = len(backlog)
     running, failed = {}, []
@@ -95,24 +97,28 @@ def run_phase(stage, phase, names=(), *, units=None, out=OUT, log=LOG, plan=PLAN
                     done += 1
             now = time.time()
             if now-sampled >= 12:
-                sample, sampled = resource_sample((GPU,)), now
+                sample, sampled = resource_sample(devices), now
             if now-disk_sampled >= 1800:
                 disk, disk_sampled = disk_usage(), now
                 record.write(json.dumps(dict(time=now,disk=disk,resources=sample))+'\n')
             if not failed and disk < DISK_LIMIT:
-                reserve = sum(not (Path(v[2]['output'])/'consumption.json').exists() for v in running.values())
-                cap = CFG['max_fold_slots']
-                if sample['io_full'] >= 5 or sample['load1'] >= .6*sample['cpu_count']:
-                    cap = 1
-                while backlog and len(running)<cap and admissible(sample,(12+6*reserve)*GIB,(GPU,)):
-                    worker = spawn(phase, backlog.popleft(), out=out, log_dir=log, module=module)
-                    running[worker[0].pid] = worker
-                    reserve += 1
-                    record.write(json.dumps(dict(time=time.time(),launch=worker[2],
-                        slots_after_launch=len(running),slot_limit=cap,resources=sample))+'\n')
+                pressure = sample['io_full'] >= 5 or sample['load1'] >= .6*sample['cpu_count']
+                cap = 1 if pressure else CFG['max_fold_slots']
+                for card in devices:
+                    assigned = [v[2] for v in running.values() if v[2]['physical_gpu']==card]
+                    on_card = len(assigned)
+                    reserve = sum(not (Path(v['output'])/'consumption.json').exists() for v in assigned)
+                    while backlog and on_card < cap and admissible(sample, (12+6*reserve)*GIB, (card,)):
+                        worker = spawn(phase, backlog.popleft(), out=out, log_dir=log, module=module, physical=card)
+                        running[worker[0].pid] = worker
+                        on_card += 1
+                        reserve += 1
+                        record.write(json.dumps(dict(time=time.time(), launch=worker[2],
+                            slots_after_launch=on_card, slot_limit=cap, total_running=len(running),
+                            resources=sample))+'\n')
             status(stage,phase,'DRAINING_AFTER_FAILURE' if failed else 'RUNNING',
                 out=out,plan=plan,done=done,total=total,queued=len(backlog),running=[v[2] for v in running.values()],
-                failed=failed,physical_gpus=[GPU],logs_and_results_bytes=disk,resources=sample)
+                failed=failed,physical_gpus=list(devices),logs_and_results_bytes=disk,resources=sample)
             if not running and failed:
                 raise RuntimeError(f'{phase} failed with {len(failed)} real nonzero worker exits')
             if not running and disk>=DISK_LIMIT:
