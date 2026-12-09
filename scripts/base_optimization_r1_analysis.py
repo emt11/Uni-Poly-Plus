@@ -38,9 +38,9 @@ def history(path, epochs):
     return rows
 
 
-def job(phase, name, task, fold):
-    dest = folder(phase, name, task, fold)
-    p = LOG/phase/name/task/f'fold{fold}'
+def job(phase, name, task, fold, *, out=OUT, log=LOG):
+    dest = out/phase/name/task/f'fold{fold}'
+    p = log/phase/name/task/f'fold{fold}'
     row = read(p/'job.json')
     state = read(dest/'consumption.json')
     checked_exit(p/'worker.exit')
@@ -216,13 +216,14 @@ def preflight():
                                     optimizer_updates=0, pt_updates=0))
 
 
-def trained_units(name, *, prefix=False):
-    spec = read(MANIFEST)['fit'][name]['spec']
-    maximum = 90 if prefix else spec['fit']['epochs']
+def trained_units(name, *, prefix=False, folds=FOLDS, out=OUT, log=LOG):
+    registered = read(out/'dispatch.json')['fit'][name]
     units = {}
-    for task, fold in FOLDS:
-        _, state = job('fit', name, task, fold)
-        root = folder('fit', name, task, fold)
+    for task, fold in folds:
+        spec = registered['task_specs'][task] if 'task_specs' in registered else registered['spec']
+        maximum = 90 if prefix else spec['fit']['epochs']
+        _, state = job('fit', name, task, fold, out=out, log=log)
+        root = out/'fit'/name/task/f'fold{fold}'
         dest = root/'prefix90' if prefix else root
         fit = spec['fit']
         split = read(SPLITS/f'{task}.json')['folds'][fold]
@@ -399,10 +400,10 @@ def formal_audit():
         registered_gpu=2, verified_predictions=True, verified_checkpoint_sha256=True))
 
 
-def resource_totals():
+def resource_totals(out_dir=OUT):
     out = {}
     for phase in ('gap','fit','test'):
-        states = [read(path) for path in sorted((OUT/phase).glob('*/*/fold*/consumption.json'))]
+        states = [read(path) for path in sorted((out_dir/phase).glob('*/*/fold*/consumption.json'))]
         if not states:
             continue
         total = lo = hi = 0.

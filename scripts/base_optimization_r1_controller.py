@@ -31,54 +31,55 @@ def disk_usage():
     return sum(int(row.split()[0]) for row in output.splitlines())
 
 
-def status(stage, phase, value, **extra):
-    write(OUT/'status.json', dict(plan=PLAN, stage=stage, phase=phase, status=value,
+def status(stage, phase, value, *, out=OUT, plan=PLAN, **extra):
+    write(out/'status.json', dict(plan=plan, stage=stage, phase=phase, status=value,
                                  time=time.time(), **extra))
 
 
-def cpu(operation):
+def cpu(operation, *, log=LOG, module='scripts.base_optimization_r1_analysis'):
     env = environment()
-    cmd = [sys.executable, '-u', '-m', 'scripts.base_optimization_r1_analysis', operation]
-    with (LOG/f'{operation}.log').open('xb') as logfile:
+    cmd = [sys.executable, '-u', '-m', module, operation]
+    with (log/f'{operation}.log').open('xb') as logfile:
         start = time.time()
         p = subprocess.Popen(cmd, cwd=CODE, env=env, stdout=logfile, stderr=subprocess.STDOUT)
         record = dict(start=start, pid=p.pid, argv=cmd, cwd=str(CODE), cuda_visible_devices='')
-        write(LOG/f'{operation}.job.json', record)
+        write(log/f'{operation}.job.json', record)
         exit_code = p.wait()
     record.update(end=time.time(), exit=exit_code)
-    write(LOG/f'{operation}.job.json', record)
-    (LOG/f'{operation}.exit').write_text(f'{exit_code}\n')
+    write(log/f'{operation}.job.json', record)
+    (log/f'{operation}.exit').write_text(f'{exit_code}\n')
     if exit_code:
         raise RuntimeError(f'{operation} true exit {exit_code}')
 
 
-def spawn(phase, unit):
+def spawn(phase, unit, *, out=OUT, log_dir=LOG, module='scripts.base_optimization_r1_fold'):
     arm, task, fold = unit
     env = environment()
     env.update(CUDA_VISIBLE_DEVICES=str(GPU), UNI_OPT_PHYSICAL_GPU=str(GPU),
         UNI_OPT_DATA_PARALLEL='0', UNI_OPT_MODEL_PARALLEL='0')
-    cmd = [sys.executable,'-u','-m','scripts.base_optimization_r1_fold',phase,arm,task,str(fold)]
-    path = LOG/phase/arm/task/f'fold{fold}'
+    cmd = [sys.executable,'-u','-m',module,phase,arm,task,str(fold)]
+    path = log_dir/phase/arm/task/f'fold{fold}'
     path.mkdir(parents=True, exist_ok=False)
     start = time.time()
     with (path/'worker.log').open('xb') as log:
         p = subprocess.Popen(cmd,cwd=CODE,env=env,stdout=log,stderr=subprocess.STDOUT)
     record = dict(unit=list(unit), argv=cmd, cwd=str(CODE), start=start, pid=p.pid, phase=phase,
         execution_commit=commit(), physical_gpu=GPU, gpu_uuid=CFG['gpu_uuid'], cuda_visible_devices=str(GPU),
-        output=str(folder(phase,arm,task,fold)), threads=2, loader_workers=0)
+        output=str(out/phase/arm/task/f'fold{fold}'), threads=2, loader_workers=0)
     write(path/'job.json',record)
     return p, path, record
 
 
-def run_phase(stage, phase, names):
-    backlog = deque((arm,t,f) for t,f in FOLDS for arm in names)
+def run_phase(stage, phase, names=(), *, units=None, out=OUT, log=LOG, plan=PLAN,
+              module='scripts.base_optimization_r1_fold'):
+    backlog = deque(units if units is not None else ((arm,t,f) for t,f in FOLDS for arm in names))
     total = len(backlog)
     running, failed = {}, []
     done = 0
     sampled = 0.
     disk = disk_usage()
     disk_sampled = time.time()
-    with (LOG/f'{stage}.{phase}.resources.jsonl').open('x',buffering=1) as record:
+    with (log/f'{stage}.{phase}.resources.jsonl').open('x',buffering=1) as record:
         while backlog or running:
             for pid,(proc,path,entry) in tuple(running.items()):
                 exit_code = proc.poll()
@@ -104,13 +105,13 @@ def run_phase(stage, phase, names):
                 if sample['io_full'] >= 5 or sample['load1'] >= .6*sample['cpu_count']:
                     cap = 1
                 while backlog and len(running)<cap and admissible(sample,(12+6*reserve)*GIB,(GPU,)):
-                    worker = spawn(phase,backlog.popleft())
+                    worker = spawn(phase, backlog.popleft(), out=out, log_dir=log, module=module)
                     running[worker[0].pid] = worker
                     reserve += 1
                     record.write(json.dumps(dict(time=time.time(),launch=worker[2],
                         slots_after_launch=len(running),slot_limit=cap,resources=sample))+'\n')
             status(stage,phase,'DRAINING_AFTER_FAILURE' if failed else 'RUNNING',
-                done=done,total=total,queued=len(backlog),running=[v[2] for v in running.values()],
+                out=out,plan=plan,done=done,total=total,queued=len(backlog),running=[v[2] for v in running.values()],
                 failed=failed,physical_gpus=[GPU],logs_and_results_bytes=disk,resources=sample)
             if not running and failed:
                 raise RuntimeError(f'{phase} failed with {len(failed)} real nonzero worker exits')

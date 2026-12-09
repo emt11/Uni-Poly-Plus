@@ -1,0 +1,33 @@
+{
+  "plan": "UA3D-TASK-ADAPTIVE-FT-20261210/r1",
+  "starting_dev": "d213f2f36876b5666732d8483c395f9f911142c9",
+  "branch": "experiment/task-adaptive-ft-r1",
+  "previous_execution": "8fc5056f19e0c1f313bd15d7d24d4bbd198d79d5",
+  "previous_report": "efdd2a535a9d1c5b3ecb9aef231eeb37f7e5a631",
+  "physical_gpu": 2,
+  "gpu_uuid": "GPU-31456dd5-a421-142b-644b-7a80f482dfb9",
+  "ft_test_slots": 4,
+  "new_pt_updates": 0,
+  "root_seeds": [42, 43, 44],
+  "absolute_target": 0.805,
+  "validation_min_positive_folds": 3,
+  "arms": {
+    "eps": {
+      "EPS-A": {},
+      "EPS-B": {"head_dropout": 0.7},
+      "EPS-C": {"weight_decay": 0.05},
+      "EPS-D": {"head_dropout": 0.7, "weight_decay": 0.05}
+    },
+    "ei": {
+      "EI-A": {},
+      "EI-B": {"epochs": 30},
+      "EI-C": {"epochs": 50}
+    },
+    "xc": {
+      "XC-A": {},
+      "XC-B": {"head_dropout": 0.3},
+      "XC-C": {"weight_decay": 0.005},
+      "XC-D": {"head_dropout": 0.3, "weight_decay": 0.005}
+    }
+  }
+}

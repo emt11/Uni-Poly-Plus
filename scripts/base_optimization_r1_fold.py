@@ -122,14 +122,22 @@ def copy_best(source, dest, cfg):
     return entry
 
 
-def evaluate_train(best, ds, model, scaler, fit, state):
+def save_train_predictions(destination, ds, truth, pred):
+    rows = [ds.indices[i] for i in ds.train]
+    np.savez(destination/'train_best.npz', y_true=truth, y_pred=pred,
+             indices=np.asarray(rows), sample_keys=ds.keys[ds.train])
+
+
+def evaluate_train(best, ds, model, scaler, fit, state, *, save_train=False):
     pack = pack_read(best/'best.pt')
     apply_mutable(model, pack['mutable_state'])
-    _, _, stats = evaluate(model, ds, loader(ds, ds.train, fit), scaler, state, 'train_eval')
+    truth, pred, stats = evaluate(model, ds, loader(ds, ds.train, fit), scaler, state, 'train_eval')
     write(best/'train_at_best.json', stats)
+    if save_train:
+        save_train_predictions(best, ds, truth, pred)
 
 
-def fit_fold(cfg, ds, dest, state, continuation):
+def fit_fold(cfg, ds, dest, state, continuation, *, save_train=False):
     fit = cfg['spec']['fit']
     seed_all(cfg['seed'])
     model = MatchedBase(fit)
@@ -224,7 +232,7 @@ def fit_fold(cfg, ds, dest, state, continuation):
     if (state['attempted_updates'], state['completed_updates'], state['train_rows'], state['validation_rows']) != (
             actual_epochs*len(train), actual_epochs*len(train), actual_epochs*len(ds.train), actual_epochs*len(ds.validation)):
         raise ValueError('incomplete FT or incorrect prefix budget')
-    evaluate_train(dest, ds, model, scaler, fit, state)
+    evaluate_train(dest, ds, model, scaler, fit, state, save_train=save_train)
     if cfg['spec']['id'] == 'E110':
         evaluate_train(dest/'prefix90', ds, model, scaler, fit, state)
 
@@ -245,15 +253,16 @@ def load_elected(model, cfg, unit):
     return pack['scaler']
 
 
-def run(phase, name, task, fold):
+def run(phase, name, task, fold, *, out=OUT, configure=config, save_train=False):
     require_tmux()
     if PHYSICAL != CFG['physical_gpu'] or UUID != CFG['gpu_uuid']:
         raise ValueError('GPU2 worker identity mismatch')
-    manifest = read(OUT/'dispatch.json')
+    manifest = read(out/'dispatch.json')
     selected = manifest[phase][name]
-    cfg = config(selected['spec'], task, fold)
+    spec = selected['task_specs'][task] if 'task_specs' in selected else selected['spec']
+    cfg = configure(spec, task, fold)
     unit_id = fold_key(task, fold)
-    destination = folder(phase, name, task, fold)
+    destination = out/phase/name/task/f'fold{fold}'
     destination.mkdir(parents=True, exist_ok=False)
     write(destination/'config.json', cfg)
     state = dict(status='RUNNING', start_time=time.time(), pid=os.getpid(), physical_gpu=PHYSICAL,
@@ -265,13 +274,14 @@ def run(phase, name, task, fold):
         state['device'] = initialize()
         ds = Data(task, fold, phase == 'test', DOWN, SPLITS, CACHE)
         if phase == 'fit':
-            if (OUT/'frozen.json').exists():
+            if (out/'frozen.json').exists():
                 raise ValueError('FT after formal freeze')
-            fit_fold(cfg, ds, destination, state, selected.get('continuations', {}).get(unit_id))
+            fit_fold(cfg, ds, destination, state, selected.get('continuations', {}).get(unit_id),
+                     save_train=save_train)
         else:
             unit = selected['units'][unit_id]
             if phase == 'test':
-                frozen = read(OUT/'frozen.json')
+                frozen = read(out/'frozen.json')
                 if (frozen['time'] >= state['start_time'] or frozen['units'][name][unit_id] != unit
                         or (ds.indices, ds.keys.tolist(), ds.smiles) != (unit['indices'], unit['keys'], unit['smiles'])):
                     raise ValueError('TEST checkpoint or row identity outside freeze')
@@ -286,6 +296,8 @@ def run(phase, name, task, fold):
             if phase == 'test':
                 save_predictions(destination/'predictions.npz', ds, truth, pred, smiles=np.asarray(ds.smiles),
                                  epoch=unit['epoch'], best_sha256=unit['sha256'])
+            elif save_train:
+                save_train_predictions(destination, ds, truth, pred)
             write(destination/'metrics.json', score)
         state['status'] = 'COMPLETE'
     except BaseException:
