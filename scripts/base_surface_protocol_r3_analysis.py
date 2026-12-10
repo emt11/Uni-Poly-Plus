@@ -201,8 +201,9 @@ def decision(rows,gain,*,min_tasks=0):
     task = np.mean([list(r['task_mean'].values()) for r in rows],axis=0)
     folds = np.mean([r['fold_macro'] for r in rows],axis=0)
     mean = float(np.mean([r['macro'] for r in rows]))
-    return dict(eligible=(mean>0 if gain==0 else mean>=gain) and sum(task>=0)>=min_tasks and
-        sum(folds>0)>=3 and min(task)>=-CFG['max_task_validation_drop'],
+    eligible = ((mean>0 if gain==0 else mean>=gain) and sum(task>=0)>=min_tasks and
+                sum(folds>0)>=3 and min(task)>=-CFG['max_task_validation_drop'])
+    return dict(eligible=bool(eligible),
         mean_delta=mean,worst_task_delta=float(min(task)),
         task_mean=dict(zip(TASKS,task.tolist())),fold_macro=folds.tolist(),
         positive_fold_ids=int(sum(folds>0)),nonnegative_tasks=int(sum(task>=0)))

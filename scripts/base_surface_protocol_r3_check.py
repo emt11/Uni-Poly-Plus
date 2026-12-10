@@ -1,4 +1,5 @@
 """Check GPU contract, matrix, mask and paper step indexing on CPU."""
+import json
 import numpy as np
 import torch
 
@@ -47,6 +48,6 @@ torch.testing.assert_close(y,yy)
 torch.testing.assert_close(w,ww[:,:3])
 base = dict(macro=.003,task_mean={t:.003 for t in ('eea','egb','egc','ei','eps','nc','xc')},
             fold_macro=[.003]*5)
-assert decision([base],.002)['eligible']
+assert json.loads(json.dumps(decision([base],.002)))['eligible']
 assert not decision([{**base,'fold_macro':[1,1,0,0,0]}],.002)['eligible']
 print('PASS matrix, GPU2, strict head, CAWR indexing, target transform, masking and joint gate')
