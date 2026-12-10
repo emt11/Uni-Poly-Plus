@@ -1,0 +1,50 @@
+{
+  "plan": "UA3D-BASE-OPTIMIZATION-R1",
+  "starting_dev": "d213f2f36876b5666732d8483c395f9f911142c9",
+  "branch": "experiment/base-optimization-r1",
+  "parent": "results/ua3d_base_standalone/gpu0123-20261208-r2",
+  "historical_control": "results/ua3d_surface_topo_20261209/r1",
+  "historical_control_arm": "BASE-795-FT",
+  "parent_macro": 0.7946678116376727,
+  "historical_control_macro": 0.8022745882449447,
+  "reference_macro": 0.795,
+  "performance_target": 0.805,
+  "physical_gpu": 2,
+  "gpu_uuid": "GPU-31456dd5-a421-142b-644b-7a80f482dfb9",
+  "max_pt_slots": 2,
+  "max_fold_slots": 4,
+  "pt_updates": 0,
+  "base_fit": {
+    "root_seed": 42,
+    "epochs": 70,
+    "head_epochs": 10,
+    "batch": 24,
+    "head_lr": 0.0003,
+    "native_lr": 0.0001,
+    "projection_lr": 0.001,
+    "gate_lr": 0.001,
+    "regression_lr": 0.001,
+    "weight_decay": 0.02,
+    "head_dropout": 0.5,
+    "fp_dropout": 0.2,
+    "align": 0.08,
+    "gate_entropy": 0.08,
+    "gradient_clip": 5.0
+  },
+  "regularization": {
+    "R0": [0.5, 0.02],
+    "R1": [0.3, 0.02],
+    "R2": [0.1, 0.02],
+    "R3": [0.0, 0.02],
+    "R4": [0.3, 0.005],
+    "R5": [0.3, 0.001]
+  },
+  "batch": [16, 24, 32],
+  "epoch": [70, 90, 110],
+  "lr": {
+    "L_NATIVE": {"native_lr": 0.00005},
+    "L_PROJECTION": {"projection_lr": 0.0003},
+    "L_GATE": {"gate_lr": 0.0003}
+  },
+  "confirmation_root_seeds": [42, 43, 44]
+}

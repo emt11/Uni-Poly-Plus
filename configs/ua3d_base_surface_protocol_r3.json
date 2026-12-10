@@ -1,0 +1,27 @@
+{
+  "plan": "UA3D-BASE-R3-20261210",
+  "branch": "experiment/base-surface-protocol-r3",
+  "starting_dev": "d213f2f36876b5666732d8483c395f9f911142c9",
+  "reviewed_r2": "b0cb505162f436cdee143fdc34a378269d700bc0",
+  "gpu_devices": [2],
+  "gpu_uuid": "GPU-31456dd5-a421-142b-644b-7a80f482dfb9",
+  "slots": 4,
+  "pt_updates": 0,
+  "wall_hours": 10,
+  "seeds": [42, 43, 44],
+  "absolute_target": 0.805,
+  "project_delta": 0.010,
+  "max_task_validation_drop": 0.02,
+  "joint_validation_gain": 0.002,
+  "initial_fit": 315,
+  "max_confirmation_fit": 70,
+  "max_joint_fit": 105,
+  "surface": {
+    "encoder_width": 128,
+    "initial_gate_bias": -4,
+    "min_outward_face_fraction": 0.99,
+    "entropy_bins": 16,
+    "shuffle_seed": 42
+  },
+  "periodic_tdl_scheduler_source_sha256": "a2a6ca3d613e6df9d12895f9a878560dc9b148bf0ca092e44dfead742990596f"
+}
