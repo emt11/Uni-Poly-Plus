@@ -63,7 +63,7 @@ def input_for(job):
     parts = read(split_file)['folds'][fold]
     roles = ('train', 'validation') if job['stage'] == 'ft' else ('test',)
     parts = {name: np.asarray(parts[f'{name}_indices'], np.int64) for name in roles}
-    allowed = np.concatenate(list(parts.values()))
+    allowed = np.sort(np.concatenate(list(parts.values())))
     keys, observed, smiles = source_rows(task, allowed.tolist(), project/DOWN, split_file.parent)
     if list(zip(keys, smiles)) != [(rows[i][0], rows[i][1]) for i in allowed]:
         raise ValueError('split source and structural input identities differ')
