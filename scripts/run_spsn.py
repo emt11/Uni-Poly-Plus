@@ -114,8 +114,13 @@ class Controller:
         self.start = status['started']
         self.jobs = read(self.out/'jobs.json')
         archive = self.out/'jobs.before_r2.json'
-        with archive.open('xb') as stream:
-            stream.write((self.out/'jobs.json').read_bytes())
+        previous = (self.out/'jobs.json').read_bytes()
+        if archive.exists():
+            if archive.read_bytes() != previous:
+                raise ValueError('prior failure inventory does not match the archived receipt')
+        else:
+            with archive.open('xb') as stream:
+                stream.write(previous)
         failed = []
         for key, job in list(self.jobs.items()):
             if job.get('exit') == 0:
@@ -127,7 +132,7 @@ class Controller:
                 raise ValueError('restore refuses work with any updates or unknown exit')
             failed.append(key)
             del self.jobs[key]
-        if sorted(failed) != [f'pt/BASE/{seed}' for seed in SEEDS]:
+        if set(failed) != {f'pt/BASE/{seed}' for seed in SEEDS}:
             raise ValueError('first controller error inventory differs')
         write(self.out/'r2_handover.json',dict(previous_exit=1,failed_before_any_updates=failed,
                                                original_started=self.start,kept=list(self.jobs)))
