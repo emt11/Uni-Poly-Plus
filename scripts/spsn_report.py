@@ -26,6 +26,10 @@ def stats(values):
                 minimum=float(np.min(values)), per_seed=values)
 
 
+PAPER = dict(eea=(.934,.013), egb=(.923,.009), egc=(.911,.008), ei=(.839,.018),
+             eps=(.787,.033), nc=(.856,.032), xc=(.423,.102))
+
+
 def formal_report(project, out, reports):
     reg = read(out/'registration.json')
     ledger = read(out/'jobs.json')
@@ -33,6 +37,11 @@ def formal_report(project, out, reports):
     data = read_cohort(project, labels=True)
     folders = {}
     records = {}
+    for root in reg['roots']:
+        job = ledger[f'pt/BASE/{root}']
+        consumption = read(Path(job['folder'])/'output/consumption.json')
+        if (job['exit'], consumption['completed_updates'], consumption['presentations']) != (0, 10000, 10080000):
+            raise ValueError(f'BASE PT seed {root} incomplete')
     for key, spec in reg['units'].items():
         test = ledger[f'test/{key}']
         fit = ledger[f'ft/{key}']
@@ -65,7 +74,10 @@ def formal_report(project, out, reports):
         if len(history)!=spec['epochs'] or best['epoch']!=best_reported:
             raise ValueError(f'{key}: fold BEST mismatch')
         records[key] = dict(scores=scores, best_epoch=best_reported, parameters=usage.get('parameters'),
-                            wall_seconds=fit['end']-fit['start'], gradual=best.get('diagnostics',{}))
+                            wall_seconds=fit['end']-fit['start'], diagnostics=detail.get('diagnostics',{}),
+                            max_gradient=max((h.get('max_gradient',0.) for h in history)) or None,
+                            initial_loss=history[0].get('mean_loss',history[0].get('train_loss')),
+                            final_loss=history[-1].get('mean_loss',history[-1].get('train_loss')))
         folders.setdefault(spec['arm'],{}).setdefault(spec['root'],{}).setdefault(task,[]).append(scores)
     aggregate = {}
     for arm, roots in folders.items():
@@ -101,7 +113,46 @@ def formal_report(project, out, reports):
     for pair,v in pairs.items():
         lines.append(f'|{pair}|{v["mean"]:+.3f}|{v["sd"]:.3f}|{v["minimum"]:+.3f}|')
     (reports/'ABLATION.md').write_text('\n'.join(lines)+'\n')
-    (reports/'FINAL_REPORT.md').write_text(
-        '# SPSN 研究报告\n\n'+f'A5 相对历史指定 BASE 的差为 {historical_delta:+.3f}。'
-        f'同期重新训练 BASE 的配对差为 {pairs["A5-BASE"]["mean"]:+.3f}。'
-        '完整逐折结果见 RESULTS，机制结果见 ABLATION。独立审查待登记。\n')
+    ref = sorted((a for a in aggregate if a.startswith('R')),
+                 key=lambda name: (-aggregate[name]['macro']['mean'], aggregate[name]['macro']['sd'], name))
+    a5 = aggregate['A5']['macro']
+    base = aggregate['BASE']['macro']
+    historical = reg['historical_base']
+    paper_rows = []
+    for task in TASKS:
+        candidate = aggregate['A5']['per_task_seed_stats'][task]['mean']
+        literature, sd = PAPER[task]
+        name = 'Periodic-TDL (+Chem, +RC)' if task in ('egb','egc') else 'Periodic-TDL'
+        paper_rows.append(f'|{task}|{candidate:.3f}|{literature:.3f} ± {sd:.3f}|{name}|{candidate-literature:+.3f}|')
+    sections = [
+        '# SPSN 研究报告', '',
+        f'历史指定 BASE 为 {historical:.3f}。同期从零 BASE 为 {base["mean"]:.3f} ± {base["sd"]:.3f}，'
+        f'SPSN A5 为 {a5["mean"]:.3f} ± {a5["sd"]:.3f}，'
+        f'配对差 {pairs["A5-BASE"]["mean"]:+.3f}，相对历史 BASE {historical_delta:+.3f}。',
+        f'正式历史性能门槛通过状态为 {historical_delta>=reg["threshold"]}。独立审查状态为 PENDING。',
+        '', '## 方案', '',
+        '同一 P-SMILES 生成的周期 2D 图和冻结重原子三聚体分别用于原子化学和局部空间拓扑。'
+        '参考包含周期 GIN、SchNet、两路拼接和 Morgan MLP。SPSN 从 2.5、3.5、4.5 Å 下的嵌套 VR 复形读取顶点、'
+        '边及三角形。空间边和化学边通过类型区分，三角形由排序后的三条边长编码。',
+        '两个跨阶层使用边界关联作平均聚合。边读取其端点和含有该边的三角形，三角形读取三条边，'
+        '原子读取关联边与图邻居。三个尺度共用参数。中央单元用于原子读出。',
+        '持久秩 C₁(s,t) 计数满足 birth ≤ s 且 death > t 的 H1 区间。最大边长处仍存活的区间保留右删失。'
+        'A3 与 A4 的 PH 向量同宽，Betti 网格包含秩网格，比较同时涉及编码和尺度分辨率。'
+        'A5 以初值为零的标量缩放 PH 更新，随后拼接周期图表示。',
+        '', '## 正式性能与稳定性', '',
+        f'四个参考的完整正式 macro 排序为 {"、".join(ref)}。预登记 A0 为 R3。SPSN 最差 seed 宏均值 {a5["minimum"]:.3f}，'
+        f'同期 BASE 最差 seed {base["minimum"]:.3f}。单模型按任务内五折平均，各任务等权。',
+        '', '|任务|SPSN 三种 seed 的均值|论文最佳值|模型|差值|','|---|---:|---:|---|---:|',
+        *paper_rows,
+        '', f'论文七任务最佳值包络为 {np.mean([x[0] for x in PAPER.values()]):.3f}。'
+        '双方 cohort、切分和训练种子未证明等价，论文列用于数值对照。完整折与种子记录见 RESULTS.md。',
+        '', '## 机制与限制', '',
+        'Ablation.md 对照包括多尺度图、跨阶传播、Betti、持久秩及残差门控。'
+        '三聚体有限边界、单份构象及小样本任务的 fold 变差限制材料层面的解释。'
+        '同种子与异卡测试只验证已运行的数值前置。跨种子稳定性采用三个已登记根种子的实际分布。',
+        '', '## 运行和失败', '',
+        'PT 3 条每条 10K、FT 和 TEST 各 1050 个。原启动器的三个 BASE PT 进程在数值配置阶段退出，'
+        '消耗为零，修订后继承已完成参考作业。真实错误和调度账本见虚拟工作树之外的 results/ua3d_spsn_20261211/r1。',
+        'PGST 未纳入本轮冻结矩阵，是否建立新方案由完整 SPSN 机制结果决定。',
+    ]
+    (reports/'FINAL_REPORT.md').write_text('\n'.join(sections)+'\n')
