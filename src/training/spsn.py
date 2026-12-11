@@ -11,7 +11,8 @@ import numpy as np
 import torch
 from sklearn.preprocessing import StandardScaler
 
-from src.dataset.spsn import collate, read, read_cohort, write
+from src.dataset.spsn import DOWN, collate, read, write
+from src.dataset.ua2d_a020_fp_fusion import source_rows
 from src.modules.spsn import Regressor
 from src.training.ua2d_p10k_nofp_align import metrics
 
@@ -55,18 +56,21 @@ def input_for(job):
         raise ValueError('model data manifest SHA differs')
     manifest = read(manifest_path)
     task, fold = job['task'], job['fold']
-    rows = read_cohort(project, labels=True)[task]
-    if [list(row[:3]) for row in rows] != manifest['tasks'][task]:
-        raise ValueError('split source and structural input identities differ')
+    rows = manifest['tasks'][task]
     split_file = project/'data/splits/mips_paper5_outer'/f'{task}.json'
     if sha(split_file) != job['split_sha256']:
         raise ValueError('split hash differs')
     parts = read(split_file)['folds'][fold]
     roles = ('train', 'validation') if job['stage'] == 'ft' else ('test',)
     parts = {name: np.asarray(parts[f'{name}_indices'], np.int64) for name in roles}
-    target = np.asarray([row[-1] for row in rows], np.float64)
+    allowed = np.concatenate(list(parts.values()))
+    keys, observed, smiles = source_rows(task, allowed.tolist(), project/DOWN, split_file.parent)
+    if list(zip(keys, smiles)) != [(rows[i][0], rows[i][1]) for i in allowed]:
+        raise ValueError('split source and structural input identities differ')
+    target = np.zeros(len(rows), np.float64)
+    target[allowed] = observed
     structures = {}
-    for idx in np.concatenate(list(parts.values())):
+    for idx in allowed:
         key = rows[idx][0]
         if key in structures:
             continue
