@@ -88,7 +88,7 @@ def registered(project, out):
 
 
 class Controller:
-    def __init__(self, project, out, reg):
+    def __init__(self, project, out, reg, resume):
         self.project, self.out, self.reg = project, out, reg
         self.jobs = {}
         self.running = {}
@@ -96,13 +96,41 @@ class Controller:
         self.snapshot_at = time.monotonic()
         self.failures = []
         self.probe = out/'gpu_probe'
-        self.probe.mkdir()
+        self.probe.mkdir(exist_ok=resume)
+        self.resume = resume
+        if resume:
+            self.restore()
         self.lib = out/'inputs_baseline'
-        self.lib.mkdir()
+        self.lib.mkdir(exist_ok=resume)
         baseline_script = WORKTREE/'scripts/spsn_base_reference.py'
         assert baseline_script.is_file()
         self.disk = None
         self.monitor_at = 0
+
+    def restore(self):
+        status = read(self.out/'status.json')
+        if status['phase'] != 'FAILED' or status['running'] or (self.out/'controller.exit').read_text().strip() != '1':
+            raise ValueError('resume requires a failed and drained first controller')
+        self.start = status['started']
+        self.jobs = read(self.out/'jobs.json')
+        archive = self.out/'jobs.before_r2.json'
+        with archive.open('xb') as stream:
+            stream.write((self.out/'jobs.json').read_bytes())
+        failed = []
+        for key, job in list(self.jobs.items()):
+            if job.get('exit') == 0:
+                continue
+            folder = Path(job['folder'])
+            usage = read(folder/'output/consumption.json')
+            fields = ('attempted_updates','completed_updates','microbatches','presentations','train_rows','test_rows')
+            if job['stage'] != 'pt' or job.get('exit') != 1 or any(usage.get(field,0) for field in fields):
+                raise ValueError('restore refuses work with any updates or unknown exit')
+            failed.append(key)
+            del self.jobs[key]
+        if sorted(failed) != [f'pt/BASE/{seed}' for seed in SEEDS]:
+            raise ValueError('first controller error inventory differs')
+        write(self.out/'r2_handover.json',dict(previous_exit=1,failed_before_any_updates=failed,
+                                               original_started=self.start,kept=list(self.jobs)))
 
     def status(self, stage):
         active = [{'unit': k, 'gpu': v[1]} for k,v in self.running.items()]
@@ -131,6 +159,8 @@ class Controller:
     def launch(self, stage, key, gpu, config, script, cwd, args=None, python=None):
         ident = f'{stage}/{key}'
         folder = self.out/'jobs'/ident
+        if self.resume and folder.exists():
+            folder = self.out/'jobs_r2'/ident
         folder.mkdir(parents=True)
         conf = folder/'job.json'
         uuid = self.reg['cards'][str(gpu)]
@@ -234,7 +264,8 @@ class Controller:
 
     def schedule(self, phase, stages, units):
         pt_left = list(SEEDS) if 'pt' in stages else []
-        remaining = collections.deque(units)
+        remaining = collections.deque(u for u in units if self.jobs.get(
+            f'{stages[-1]}/{u["identity"]}', {}).get('exit') != 0)
         while pt_left or remaining or any(self.jobs[key]['stage'] != 'pt' for key in self.running) or ('pt' not in stages and self.running):
             info = self.tick(phase)
             if not self.failures:
@@ -250,10 +281,12 @@ class Controller:
                         break
                     unit = remaining[0]
                     if unit['arm']=='BASE' and stages[-1]=='ft':
-                        parent = self.out/'jobs/pt/BASE'/str(unit['root'])/'output/deploy.pt'
                         note = self.jobs.get(f'pt/BASE/{unit["root"]}',{})
-                        if note.get('exit') != 0 or not parent.exists():
+                        if note.get('exit') != 0:
                             break
+                        parent = Path(note['folder'])/'output/deploy.pt'
+                        if not parent.is_file():
+                            raise ValueError('accepted baseline PT lacks deployment endpoint')
                     else:
                         parent = None
                     remaining.popleft()
@@ -288,7 +321,11 @@ class Controller:
         write(self.out/'frozen.json', self.frozen)
 
     def run(self):
-        self.probes()
+        if not self.resume:
+            self.probes()
+        elif read(self.out/'gpu_preflight.json')['status'] != 'PASS':
+            raise ValueError('resume requires accepted numeric preflight')
+
         def order(unit):
             return (-unit['updates'], unit['root'], unit['fold'], unit['arm'])
         units = list(self.reg['units'].values())
@@ -306,18 +343,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', required=True, type=Path)
     parser.add_argument('--out', required=True, type=Path)
+    parser.add_argument('--resume-zero-pt', action='store_true')
     args = parser.parse_args()
     if not os.environ.get('TMUX'):
         raise RuntimeError('run inside Uni-Poly tmux')
     lock = (args.out/'writer.lock').open('a')
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    if (args.out/'jobs.json').exists():
+    if (args.out/'jobs.json').exists() and not args.resume_zero_pt:
         raise RuntimeError('output directory already has accepted work')
     register = args.out/'registration.json'
     if not register.exists():
         value = registered(args.project,args.out)
         write(register,value)
-    controller = Controller(args.project,args.out,read(register))
+    controller = Controller(args.project,args.out,read(register),args.resume_zero_pt)
     try:
         controller.run()
     except BaseException:

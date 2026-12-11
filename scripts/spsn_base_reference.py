@@ -4,6 +4,11 @@ import os
 import sys
 from pathlib import Path
 
+if os.environ.get('PYTHONHASHSEED') != '20261028' or 'UNI_POLY_SEED_POLICY' in os.environ:
+    # PYTHONHASHSEED takes effect only during interpreter initialization.
+    env = dict(os.environ, PYTHONHASHSEED='20261028')
+    env.pop('UNI_POLY_SEED_POLICY', None)
+    os.execve(sys.executable, [sys.executable, '-B', *sys.argv], env)
 sys.path.insert(0, str(Path.cwd()))
 from scripts import ph_stability_worker as worker
 
