@@ -98,3 +98,22 @@ with_receipt "$new/details" "$PY" -B -m scripts.relative_details "$new"
 ## 资源与停止
 
 每卡 2 路 PT 加 4 路 FT/TEST 是共享上限。作业不足和主机压力大时并发会低于上限。真实退出在 controller.exit、jobs.json、CPU 与物理准备各自的 exit 文件中。
+
+## 封存之后的离线复核
+
+历史 `spsn_final_review` 在收尾前成功执行，其输入含完整 1,050 份 BEST。现在不能再次用该入口验证已经移除的 105 份 A5 BEST。下列命令从项目归档复核两轮的原始行、等权统计、保留模型哈希、原冻结记录和清理清单，不加载神经网络或重新推理。
+
+```bash
+"$PY" -B -m scripts.spsn_archive "$project"
+```
+
+首轮清理后的实测为 exit 0，输出见 `results/ua3d_spsn_20261211/r5/close/recheck.json`。全部模型若需重新训练，应使用上文的新目录与原始数据。表格可从本分支的 [SPSN 逐折数据](spsn_folds.csv)、[SPSN 汇总](spsn_summary.json)、[新模型逐折数据](relative_folds.csv)和[新模型汇总](relative_summary.json)离线读取。公开 CSV 只含逐折统计，不含用户原始化学输入和逐行真实标签。
+
+## 调度修订
+
+收尾后的两个发起器共同使用 `scripts/gpu_slots.py`，要求在同一 Linux 主机上指向同一个主项目目录。各自的工作树可以不同。未接入共享锁的控制器无法被这段代码约束。具体历史偏差见[资源复核](PROJECT_REVIEW.md)。原始运行并未包含这项修订。控制器代码哈希或重新登记的运行时间会与历史记录不同。
+
+```bash
+"$PY" -B -m pytest -q -p no:cacheprovider tests/test_gpu_slots.py tests/test_spsn.py tests/test_relative.py \
+  -k 'gpu_slots or shared_resource_limits or keep_finished_pt or registration_and_admission'
+```

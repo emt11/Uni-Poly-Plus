@@ -176,7 +176,7 @@ def table(d):
         model = 'Periodic-TDL' + (' (+Chem, +RC)' if j in (1,2) else '')
         score = d['results']['H']['r2']['task'][j]
         lines.append(f'|{t}|{score:.3f}|{PAPER[j]:.3f}|{model}|{score-PAPER[j]:+.3f}|')
-    lines+=['',f'[论文附表](https://arxiv.org/pdf/2605.26833#page=36)的七项最佳配方包络为 {PAPER.mean():.3f}。项目用 paper5_outer 五折、三根预训练。'
+    lines+=['',f'[论文附表](https://arxiv.org/pdf/2605.26833#page=35)的七项最佳配方包络为 {PAPER.mean():.3f}。项目用 paper5_outer 五折、三根预训练。'
              '论文报告五折，样本与各折 TEST、训练根和统计口径未证明相同。Egc 和 Xc 的样本数存在差异。','',
              '逐折 R²、RMSE、MAE 和训练诊断保存在同目录 folds.csv，完整精度汇总和核幅值见 report.json。执行者复算，独审待完成。']
     return '\n'.join(lines)+'\n'

@@ -14,6 +14,7 @@ import numpy as np
 from scripts.run_spsn import (query_cards,context_counts,environment,read,write,sha,
                               SEEDS,WORKTREE,BASELINE,TASKS)
 from scripts.spsn_recover import host_state,REGISTRATION
+from scripts.gpu_slots import reserve
 from scripts.relative_inputs import SPSN,MANIFEST
 from src.training.relative_gp import ARMS,STEPS
 from src.modules.relative import ARMS as ENC
@@ -24,7 +25,7 @@ CHAIN = 'results/ua3d_chain_20261212/r2/status.json'
 CODE = ['scripts/relative_control.py','scripts/relative_inputs.py','scripts/relative_worker.py',
         'scripts/relative_sp_batch.py','scripts/relative_physics.py','scripts/relative_chem.py',
         'src/dataset/relative_contacts.py','src/modules/relative.py','src/training/relative_gp.py',
-        'scripts/spsn_recover.py','scripts/run_spsn.py','tests/test_relative.py']
+        'scripts/spsn_recover.py','scripts/run_spsn.py','scripts/gpu_slots.py','tests/test_relative.py']
 
 
 def need(ok,message):
@@ -119,6 +120,7 @@ class Study:
         self.root,self.reg,self.project = root,reg,root.parents[2]
         self.spsn = self.project/EXPERIMENT/'r5'
         self.ledger,self.active = {},{}
+        self.reservations = {}
         self.last,self.disk_at,self.space = 0.,0.,0
         self.stage = 'INIT'
         self.hold = None
@@ -146,6 +148,7 @@ class Study:
             item = self.ledger[key]
             item.update(exit=p.wait(),end=time.time())
             del self.active[key]
+            self.reservations.pop(key).close()
             print('exit',key,item['exit'],flush=True)
             if item['exit']:
                 self.failed.append(key)
@@ -162,6 +165,18 @@ class Study:
 
     def launch(self,arm,seed,gpu):
         key = f'{self.stage}/{arm}/{seed}'
+        lease = reserve(self.project,self.reg['cards'][str(gpu)],self.stage)
+        if lease is None:
+            return False
+        try:
+            self._launch(key,arm,seed,gpu,lease)
+        except BaseException:
+            lease.close()
+            raise
+        self.reservations[key] = lease
+        return True
+
+    def _launch(self,key,arm,seed,gpu,lease):
         out = self.root/key
         out.mkdir(parents=True)
         uuid = self.reg['cards'][str(gpu)]
@@ -171,8 +186,9 @@ class Study:
         write(out/'job.json',item)
         cmd = [sys.executable,'-B','-u','-m','scripts.relative_worker',str(out/'job.json')]
         with (out/'worker.log').open('x') as log:
-            p = subprocess.Popen(cmd,env=environment(uuid),cwd=WORKTREE,stdout=log,stderr=subprocess.STDOUT)
-        self.ledger[key] = dict(item,start=time.time(),cmd=cmd,pid=p.pid)
+            p = subprocess.Popen(cmd,env=environment(uuid),cwd=WORKTREE,stdout=log,stderr=subprocess.STDOUT,
+                                 pass_fds=lease.fds)
+        self.ledger[key] = dict(item,start=time.time(),cmd=cmd,pid=p.pid,slot=lease.name)
         self.active[key] = p
         print('start',key,gpu,p.pid,flush=True)
 
@@ -218,7 +234,8 @@ class Study:
                         break
                     if caps[gpu] and not any(self.ledger[k]['gpu']==gpu and now-self.ledger[k]['start']<10
                                               for k in self.active):
-                        self.launch(*pending.pop(0),gpu)
+                        if self.launch(*pending[0],gpu):
+                            pending.pop(0)
             if pending or self.active:
                 time.sleep(3)
         need(not self.failed,'failure')

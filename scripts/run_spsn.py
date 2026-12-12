@@ -15,6 +15,7 @@ import numpy as np
 from src.dataset.spsn import TASKS, read, write
 from src.training.spsn import ARMS, BASELINE, sha
 from scripts.spsn_report import formal_report
+from scripts.gpu_slots import reserve
 
 WORKTREE = Path(__file__).resolve().parents[1]
 SEEDS = (42, 142, 242)
@@ -92,6 +93,7 @@ class Controller:
         self.project, self.out, self.reg = project, out, reg
         self.jobs = {}
         self.running = {}
+        self.reservations = {}
         self.start = time.time()
         self.snapshot_at = time.monotonic()
         self.failures = []
@@ -162,7 +164,19 @@ class Controller:
         return info
 
     def launch(self, stage, key, gpu, config, script, cwd, args=None, python=None):
+        lease = reserve(self.project,self.reg['cards'][str(gpu)],stage)
+        if lease is None:
+            return False
         ident = f'{stage}/{key}'
+        try:
+            self._launch(lease,ident,stage,key,gpu,config,script,cwd,args,python)
+        except BaseException:
+            lease.close()
+            raise
+        self.reservations[ident] = lease
+        return True
+
+    def _launch(self,lease,ident,stage,key,gpu,config,script,cwd,args,python):
         folder = self.out/'jobs'/ident
         if self.resume and folder.exists():
             folder = self.out/'jobs_r2'/ident
@@ -174,12 +188,12 @@ class Controller:
         if args is None:
             args = [str(conf)]
         command = [python or sys.executable, '-B', *script, *args]
-        note = dict(stage=stage, id=key, gpu=gpu, uuid=uuid, command=command, cwd=str(cwd), folder=str(folder),
+        note = dict(stage=stage, id=key, gpu=gpu, uuid=uuid, slot=lease.name, command=command, cwd=str(cwd), folder=str(folder),
                     start=time.time())
         self.jobs[ident] = note
         with (folder/'worker.log').open('xb', buffering=0) as log:
             proc = subprocess.Popen(command, cwd=cwd, env=environment(uuid), stdout=log,
-                                    stderr=subprocess.STDOUT)
+                                    stderr=subprocess.STDOUT, pass_fds=lease.fds)
         note['pid'] = proc.pid
         self.running[ident] = (proc, gpu)
 
@@ -191,6 +205,7 @@ class Controller:
             note = self.jobs[ident]
             note.update(exit=code, end=time.time())
             del self.running[ident]
+            self.reservations.pop(ident).close()
             folder = Path(note['folder'])
             (folder/'worker.exit').write_text(f'{code}\n')
             if code:
@@ -212,11 +227,11 @@ class Controller:
                 cards = self.tick('GPU_PREFLIGHT')
                 contexts = context_counts()
                 if cards[gpu]['free_mib'] >= 12000 and not contexts[cards[gpu]['uuid']]:
-                    break
+                    ident = f'gpu{gpu}-run{serial}'
+                    args = [str(Path(self.reg['input'])/'records'), str(self.probe/f'{ident}.json'), cards[gpu]['uuid']]
+                    if self.launch('probe', ident, gpu, {}, ['-m','scripts.spsn_gpu_probe'], WORKTREE, args=args):
+                        break
                 time.sleep(8)
-            ident = f'gpu{gpu}-run{serial}'
-            args = [str(Path(self.reg['input'])/'records'), str(self.probe/f'{ident}.json'), cards[gpu]['uuid']]
-            self.launch('probe', ident, gpu, {}, ['-m','scripts.spsn_gpu_probe'], WORKTREE, args=args)
             while self.running:
                 time.sleep(2)
                 self.tick('GPU_PREFLIGHT')
@@ -279,10 +294,11 @@ class Controller:
                 for gpu in list(self.assign(info, pt=True)) if pt_left else []:
                     if not pt_left:
                         break
-                    seed = pt_left.pop(0)
+                    seed = pt_left[0]
                     args = self.base_config(dict(root=seed), 'pt')
-                    self.launch('pt', f'BASE/{seed}', gpu, args, self.base_command(), self.project,
-                                python='/opt/conda/envs/MTS/bin/python')
+                    if self.launch('pt', f'BASE/{seed}', gpu, args, self.base_command(), self.project,
+                                   python='/opt/conda/envs/MTS/bin/python'):
+                        pt_left.pop(0)
                 for gpu in list(self.assign(info)) if remaining else []:
                     if not remaining:
                         break
@@ -296,8 +312,8 @@ class Controller:
                             raise ValueError('accepted baseline PT lacks deployment endpoint')
                     else:
                         parent = None
-                    remaining.popleft()
-                    self.model_job(stages[-1], unit, gpu, parent)
+                    if self.model_job(stages[-1], unit, gpu, parent):
+                        remaining.popleft()
             if self.failures and not self.running:
                 raise RuntimeError(f'workers failed {self.failures!r}')
             time.sleep(2)
@@ -313,11 +329,11 @@ class Controller:
             base = self.base_config(unit, stage, parent)
             if stage == 'test' and base['parent_sha256'] != frozen['sha256']:
                 raise ValueError('BASE checkpoint changed after freeze')
-            self.launch(stage, unit['identity'], gpu, base,
+            return self.launch(stage, unit['identity'], gpu, base,
                         self.base_command(), self.project, python='/opt/conda/envs/MTS/bin/python')
         else:
             config.update({k: self.reg[k] for k in ('input','input_manifest_sha256','project')})
-            self.launch(stage, unit['identity'], gpu, config, ['-m','src.training.spsn'], WORKTREE)
+            return self.launch(stage, unit['identity'], gpu, config, ['-m','src.training.spsn'], WORKTREE)
 
     def freeze(self):
         models = {}

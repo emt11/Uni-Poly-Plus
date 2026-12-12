@@ -15,6 +15,41 @@ from src.dataset.spsn import read,read_cohort,write
 from src.training.spsn import sha
 
 
+def paired_parent_report(root, ledger, previous, reg, base):
+    study = root.parents[2]/'results/ua3d_relative_20261212/r1'
+    need((study/'verify.exit').read_text().strip()=='0','relative report incomplete')
+    other = read(study/'registration.json')
+    detail = read(study/'report.json')
+    need(other['roots']==list(SEEDS)==reg['roots'] and other['primary']=='H'
+         and detail['registration']==sha(study/'registration.json'),'pairing registration')
+    pt = {}
+    candidate = np.empty_like(base)
+    for i,s in enumerate(SEEDS):
+        k = f'pt/BASE/{s}'
+        job = ledger[k]
+        path = Path(job['folder'])/'output'
+        spent = read(path/'consumption.json')
+        h = sha(path/'deploy.pt')
+        need(h==previous['inherited_sha256'][k]==other['base'][str(s)]['sha']
+             and spent['gpu_uuid']==job['uuid']==reg['cards'][str(job['gpu'])]
+             and spent['status']=='COMPLETE' and spent['completed_updates']==10000
+             and spent['attempted_updates']==10000 and job['exit']==0,k+' parent provenance')
+        lines = [json.loads(line) for line in (path/'history.jsonl').read_text().splitlines()]
+        need([z['step'] for z in lines]==list(range(1,10001)) and
+             all(np.isfinite([z['grad_norm'],*z['sums'].values()]).all() for z in lines),k+' trace')
+        pt[s] = dict(seconds=job['end']-job['start'],parameters=spent['parameters'],
+                     max_gradient=max(z['grad_norm'] for z in lines),sha256=h)
+        for j,t in enumerate(TASKS):
+            for f in range(5):
+                item = detail['folds'][f'H/{s}/{t}/{f}']
+                reference = reg['units'][f'BASE/{s}/{t}/fold{f}']
+                need(other['splits'][t]==reference['split_sha256'] and
+                     item['rows']==reference['counts']['test'],'row or split mismatch')
+                candidate[i,j,f] = item['r2']
+    need(abs(describe(candidate)['mean']-detail['primary_mean'])<1.e-12,'primary identity')
+    return pt,compare(candidate-base)
+
+
 def verify(out):
     project = out.parents[2]
     need(read(out/'status.json')['phase']=='COMPLETE' and
@@ -34,6 +69,7 @@ def verify(out):
     heads = {}
     diagnostics = {}
     parameters = {}
+    absent = {}
     for key,spec in reg['units'].items():
         train,test = (ledger[stage+'/'+key] for stage in ['ft','test'])
         cfg = read(Path(train['folder'])/'job.json')
@@ -70,6 +106,9 @@ def verify(out):
             need(parameters.setdefault(a,size)==size,key+' parameter count')
         heads.setdefault(a,[]).append(n)
         history = [json.loads(x) for x in (ft/'history.jsonl').read_text().splitlines()]
+        if a=='BASE':
+            size = sum(g['parameters'] for g in history[-1]['groups'])
+            need(history[-1]['stage']=='joint' and parameters.setdefault(a,size)==size,key+' joint parameters')
         best = min(history,key=lambda h:h['validation']['rmse'])
         need(len(history)==spec['epochs'] and best['epoch']==pack['epoch'] and
              best['epoch']==reported['units'][key]['best_epoch'],key+' checkpoint')
@@ -81,12 +120,16 @@ def verify(out):
              np.array_equal(keys,[raw[t][i][0] for i in idx]) and
              np.array_equal(mask,[raw[t][i][2] for i in idx]) and np.isfinite(p).all(),key+' rows')
         error = y-p
+        missing_error = error[~mask.astype(bool)]
+        if len(missing_error):
+            absent.setdefault(a,{}).setdefault(t,[]).extend(missing_error.tolist())
         stats = dict(r2=float(1.-error@error/np.square(y-y.mean()).sum()),
                      rmse=float(np.sqrt(np.square(error).mean())),mae=float(np.abs(error).mean()))
         d = read(te/'metrics.json')
         need(all(abs(v-reported['units'][key]['scores'][k])<1.e-12 and
                  abs(v-d.get('scores',d)[k])<1.e-12 for k,v in stats.items()),key+' metric recomputation')
         for name,value in d.get('diagnostics',{}).items():
+            need(np.isfinite(value).all(),key+' diagnostic '+name)
             diagnostics.setdefault(a,{}).setdefault(name,[]).append(value)
         r2[a][SEEDS.index(s),TASKS.index(t),f] = stats['r2']
         rows[key] = dict(arm=a,root=s,seed=s+f,task=t,fold=f,**stats,epoch=pack['epoch'],
@@ -104,14 +147,19 @@ def verify(out):
         stats = describe(m)
         need(abs(stats['mean']-reported['arms'][a]['macro']['mean'])<1.e-12 and
              sum(x['missing'] for x in info)==45,'macro or missing rows '+a)
-        summary[a] = dict(stats,first_loss=np.mean([x['first_loss'] for x in info]),
+        need({k:len(v) for k,v in absent[a].items()}=={'egb':21,'egc':24},a+' absent rows')
+        errors = {k:dict(rows=len(v),mae=float(np.abs(v).mean()),rmse=float(np.sqrt(np.square(v).mean())))
+                  for k,v in absent[a].items()}
+        summary[a] = dict(stats,missing=errors,first_loss=np.mean([x['first_loss'] for x in info]),
                           final_loss=np.mean([x['final_loss'] for x in info]),
                           max_gradient=max((x['max_gradient'] for x in info if x['max_gradient'] is not None),default=None),
                           fit_worker_hours=sum(x['fit_seconds'] for x in info)/3600.,
                           test_worker_hours=sum(x['test_seconds'] for x in info)/3600.,
                           state_elements=[min(heads[a]),max(heads[a])],parameters=parameters.get(a),
                           diagnostics={k:np.mean(v,axis=0).tolist() for k,v in diagnostics.get(a,{}).items()})
+    pt,cross = paired_parent_report(out,ledger,previous,reg,r2['BASE'])
     return rows,dict(summary=summary,pairs=pairs,updates=updates,test_rows=total,
+                     parent_pt=pt,relative_H_minus_BASE=cross,
                      cutoff=frozen['unix'],registration=REGISTRATION,
                      target_met=summary['A5']['mean']>=.810,
                      performance_pass=summary['A5']['mean']-BASELINE>=.010,
