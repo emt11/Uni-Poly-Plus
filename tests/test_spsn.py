@@ -1,4 +1,5 @@
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,7 @@ from src.dataset.spsn import (DOWN, COARSE, RANK_INDICES, collate, complex_at_ma
 from src.dataset.ua3d_ph_r2 import StructureReader
 from src.modules.spsn import Regressor
 
-PROJECT = Path('/root/workspace/Uni-Poly-Plus-master')
+PROJECT = Path(os.environ.get('PROJECT_ROOT', '/root/workspace/Uni-Poly-Plus-master'))
 
 
 def test_square_hole_birth_death_and_censoring():
@@ -80,3 +81,63 @@ def test_matched_initialization_and_parameters():
         assert all(torch.equal(left[k], right[k]) for k in left)
     for k, v in arms['A4'].items():
         assert torch.equal(v, arms['A5'][k])
+
+
+def test_base_parent_roundtrip_and_frozen_guard(tmp_path):
+    import json
+    from scripts.run_spsn import Controller
+    path = tmp_path/'checkpoint.pt'
+    path.write_bytes(b'initial')
+    unit = dict(root=42, task='egc', fold=0, identity='BASE/42/egc/fold0', arm='BASE')
+    ctrl = Controller(tmp_path, tmp_path, {}, False)
+    cfg = json.loads(json.dumps(ctrl.base_config(unit, 'ft', path)))
+    assert cfg['parent'] == str(path)
+    assert ctrl.base_config(unit, 'pt')['parent'] is None
+    ctrl.frozen = {'models': {unit['identity']: {'file': str(path), 'sha256': cfg['parent_sha256']}}}
+    path.write_bytes(b'changed')
+    with pytest.raises(ValueError, match='after freeze'):
+        ctrl.model_job('test', unit, 0)
+
+
+def test_keep_finished_pt_and_reference_on_resume(tmp_path, monkeypatch):
+    from scripts.run_spsn import Controller, SEEDS
+    ctrl = Controller(tmp_path, tmp_path, {}, False)
+    ctrl.jobs = {f'pt/BASE/{s}': {'exit': 0} for s in SEEDS}
+    ctrl.jobs['ft/R1'] = {'exit': 0}
+    calls = []
+    def tick(stage):
+        calls.append(stage)
+        assert len(calls) == 1
+    monkeypatch.setattr(ctrl, 'tick', tick)
+    ctrl.schedule('REFERENCE', ('pt', 'ft'), [dict(identity='R1')])
+    assert calls == ['REFERENCE']
+
+
+def test_shared_resource_limits():
+    from scripts.spsn_recover import slots
+    host = dict(ram_gib=125, shm_gib=8, io_full=0., load=.1, memory_full=0.)
+    card = dict(temp_c=44, utilization=20, free_mib=37500)
+    assert slots(host, card, 1, 1) == 4
+    assert slots(host, card, 2, 1) == 0
+    assert slots(host, dict(card, temp_c=77), 1, 1) == 1
+    assert slots(host, dict(card, free_mib=12000), 1, 1) == 0
+    assert slots(dict(host, io_full=6.), card, 1, 1) == 0
+
+
+def test_drained_handover(tmp_path):
+    from scripts.spsn_recover import released_jobs, INTERRUPTED, write
+    (tmp_path/'PAUSE').touch()
+    (tmp_path/'controller.exit').write_text('130\n')
+    complete = {k: dict(id=k[3:], stage='ft', exit=0, folder=str(tmp_path/'jobs'/k))
+                for k in sorted(INTERRUPTED)[:12]}
+    accepted = {'pt/BASE/42': {'exit': 0}}
+    write(tmp_path/'jobs.json', {**accepted, **complete})
+    write(tmp_path/'status.json', dict(phase='FAILED', running=['worker'], failures=[]))
+    with pytest.raises(ValueError, match='drained'):
+        released_jobs(tmp_path, accepted)
+    write(tmp_path/'status.json', dict(phase='FAILED', running=[], failures=[]))
+    assert released_jobs(tmp_path, accepted) == complete
+    complete[next(iter(complete))]['exit'] = None
+    write(tmp_path/'jobs.json', {**accepted, **complete})
+    with pytest.raises(ValueError, match='unexpected'):
+        released_jobs(tmp_path, accepted)

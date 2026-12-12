@@ -50,8 +50,27 @@ def stats(values):
     return [float(v) for v in np.quantile(values, [0., .5, .95, 1.])]
 
 
+def structure_rows(project):
+    """Use the structure-only index. No task JSONL or labels in this process."""
+    path = project/'results/ua3d_path_degree_20261124/r1/inputs/rows.json'
+    if hashlib.sha256(path.read_bytes()).hexdigest() != 'cd2495486cc90dc0e28aae5716cb5b869cced0cdb6d30576d36c73c5327c888a':
+        raise ValueError('structure-only row index changed')
+    source = read(path)
+    cohort = {}
+    for task in TASKS:
+        rows = []
+        for i, record in enumerate(source[task]):
+            key = hashlib.sha256(record['smiles'].encode()).hexdigest()
+            if ((record['task'], record['row'], record['key']) != (task, i, key)
+                    or type(record['available']) is not bool):
+                raise ValueError(f'row identity mismatch: {task}/{i}')
+            rows.append((key, record['smiles'], record['available']))
+        cohort[task] = rows
+    return cohort
+
+
 def topology_phase(args):
-    raw = read_cohort(args.project)
+    raw = structure_rows(args.project)
     unique = {}
     for rows in raw.values():
         for key, smiles, valid in rows:
@@ -122,15 +141,16 @@ def task_phase(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('phase', choices=('audit', 'materialize'))
+    parser.add_argument('phase', choices=('audit', 'materialize', 'tasks'))
     parser.add_argument('--project', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--workers', type=int, default=12)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
-    topology_phase(args)
-    if args.phase == 'audit':
+    if args.phase == 'tasks':
         task_phase(args)
+    else:
+        topology_phase(args)
 
 
 if __name__ == '__main__':

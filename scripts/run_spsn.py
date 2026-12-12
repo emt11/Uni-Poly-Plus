@@ -27,13 +27,13 @@ BATCH = 24
 
 
 def query_cards():
-    args = ['nvidia-smi', '--query-gpu=index,uuid,memory.free,utilization.gpu',
+    args = ['nvidia-smi', '--query-gpu=index,uuid,memory.free,utilization.gpu,temperature.gpu',
             '--format=csv,noheader,nounits']
     result = {}
     for line in subprocess.check_output(args, text=True, timeout=10).splitlines():
-        index, uuid, free, use = [s.strip() for s in line.split(',')]
+        index, uuid, free, use, temp = [s.strip() for s in line.split(',')]
         if int(index) in PHYSICAL:
-            result[int(index)] = dict(uuid=uuid, free_mib=int(free), utilization=int(use))
+            result[int(index)] = dict(uuid=uuid, free_mib=int(free), utilization=int(use), temp_c=int(temp))
     if tuple(sorted(result)) != PHYSICAL or len({v['uuid'] for v in result.values()}) != 4:
         raise ValueError('four physical GPUs could not be mapped')
     return result
@@ -241,7 +241,8 @@ class Controller:
     def base_config(self, unit, stage, parent=None):
         return dict(arm='A', pt_seed=unit['root'], ft_root=unit['root'], task=unit.get('task'),
                     fold=unit.get('fold'), dropout=.5, workers=4 if stage == 'pt' else 0,
-                    prefetch_factor=1, parent=parent, parent_sha256=sha(parent) if parent else None)
+                    prefetch_factor=1, parent=str(parent) if parent is not None else None,
+                    parent_sha256=sha(parent) if parent is not None else None)
 
     def assign(self, info, *, pt=False):
         current = collections.Counter(gpu for _,gpu in self.running.values())
@@ -268,7 +269,8 @@ class Controller:
             yield gpu
 
     def schedule(self, phase, stages, units):
-        pt_left = list(SEEDS) if 'pt' in stages else []
+        pt_left = [seed for seed in SEEDS if 'pt' in stages and
+                   self.jobs.get(f'pt/BASE/{seed}', {}).get('exit') != 0]
         remaining = collections.deque(u for u in units if self.jobs.get(
             f'{stages[-1]}/{u["identity"]}', {}).get('exit') != 0)
         while pt_left or remaining or any(self.jobs[key]['stage'] != 'pt' for key in self.running) or ('pt' not in stages and self.running):
@@ -281,7 +283,7 @@ class Controller:
                     args = self.base_config(dict(root=seed), 'pt')
                     self.launch('pt', f'BASE/{seed}', gpu, args, self.base_command(), self.project,
                                 python='/opt/conda/envs/MTS/bin/python')
-                for gpu in list(self.assign(info)):
+                for gpu in list(self.assign(info)) if remaining else []:
                     if not remaining:
                         break
                     unit = remaining[0]
@@ -308,7 +310,10 @@ class Controller:
             config.update(checkpoint=frozen['file'], checkpoint_sha256=frozen['sha256'])
             parent = frozen['file']
         if unit['arm'] == 'BASE':
-            self.launch(stage, unit['identity'], gpu, self.base_config(unit, stage, parent),
+            base = self.base_config(unit, stage, parent)
+            if stage == 'test' and base['parent_sha256'] != frozen['sha256']:
+                raise ValueError('BASE checkpoint changed after freeze')
+            self.launch(stage, unit['identity'], gpu, base,
                         self.base_command(), self.project, python='/opt/conda/envs/MTS/bin/python')
         else:
             config.update({k: self.reg[k] for k in ('input','input_manifest_sha256','project')})
