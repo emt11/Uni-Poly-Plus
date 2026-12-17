@@ -1,6 +1,7 @@
 """Resource-admitted parallel dispatcher for the registered path-degree r1 units."""
 import fcntl
 from collections import Counter
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -106,7 +107,8 @@ def status(jobs, phase, running, status_name, sample, reason=None):
 
 def snapshot(record, event):
     report = dict(record,event=event)
-    if os.environ.get('UNI_OPT_ADD256_SCRATCH') == '1' and event in ('periodic', 'final'):
+    if event in ('periodic', 'final') and (os.environ.get('UNI_OPT_ADD256_SCRATCH') == '1'
+                                          or os.environ.get('UNI_OPT_ADD256_RESTORE') == '1'):
         from scripts.opt_add256_scratch import disk_bytes
         report['disk_bytes'] = disk_bytes()
     if (OUT/'jobs.json').is_file():
@@ -305,8 +307,19 @@ def main():
             print('Planned queue handoff after PT release, before the first FT dispatch.', flush=True)
             raise SystemExit(75)
     LOG.mkdir(parents=True,exist_ok=True)
-    with (OUT/'writer.lock').open('a') as lock:
+    with ExitStack() as locks:
+        lock = locks.enter_context((OUT/'writer.lock').open('a'))
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if os.environ.get('UNI_OPT_ADD256_RESTORE') == '1':
+            # Standalone BASE holds this lease through its last formal fold.
+            shared = ROOT/'results/ua3d_optimization_20261124/gpu_controller.lock'
+            owner = locks.enter_context(shared.open('a'))
+            try:
+                fcntl.flock(owner,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:
+                write(OUT/'status.json',dict(status='WAIT_FOLD_QUEUE',phase='fit',time=time.time(),
+                      physical_gpu=PHYSICAL,gpu_uuid=UUID,fit_done=0,test_done=0,running=[]))
+                fcntl.flock(owner,fcntl.LOCK_EX)
         if (OUT/'audit_started.json').exists() or (OUT/'audit.json').exists():
             raise RuntimeError('final audit already attempted')
         meta=read(CACHE/'metadata.json')

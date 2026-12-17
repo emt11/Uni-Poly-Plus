@@ -25,15 +25,22 @@ MODELS={
 module_name,factory_name=MODELS[ITEM]
 study=import_module('scripts.'+module_name)
 SCRATCH_ADD256=os.environ.get('UNI_OPT_ADD256_SCRATCH') == '1'
-if SCRATCH_ADD256 and (ITEM != '26' or PHYSICAL_GPUS != (2,) or monitored_gpus() != (2,)
-                      or seed_policy.ordinary()):
-    raise ValueError('ADD256 scratch FT requires its historical seed contract and physical GPU 2')
+ADD256_RESTORE=getattr(study,'ADD256_RESTORE',False)
+if SCRATCH_ADD256 or ADD256_RESTORE:
+    devices = (0,1,2,3) if ADD256_RESTORE and study.ADD256_RESTORE_FOUR else (2,)
+    if (ITEM != '26' or PHYSICAL_GPUS not in (devices, (PHYSICAL,)) or monitored_gpus() != devices
+            or seed_policy.ordinary() or SCRATCH_ADD256 and ADD256_RESTORE):
+        raise ValueError('ADD256 fresh PT studies require one active study, historical seeds and registered GPUs')
 ARMS=('ADD256',) if SCRATCH_ADD256 else study.ARMS
 PRIMARY,CONTROL=ARMS[-1],ARMS[0]
 PLAN='UA3D-ADD256-SCRATCH-20261208' if SCRATCH_ADD256 else f'UA3D-OPT-{ITEM}-20261124'
 SCHEMA=f'ua3d-opt-{ITEM}-ft-r1'
 DIRECTORY=(Path('ua3d_add256_scratch_20261208/r1-gpu2') if SCRATCH_ADD256 else
            Path('ua3d_optimization_20261124')/ITEM/'r1')
+if ADD256_RESTORE:
+    PLAN = study.PLAN
+    DIRECTORY = study.OUT.relative_to(ROOT/'results')
+    SCHEMA = 'ua3d-add256-restore-ft-r1'
 OUT,LOG=ROOT/'results'/DIRECTORY,ROOT/'logs'/DIRECTORY
 PAIRS=[(arm,CONTROL) for arm in ARMS[1:]]+[(PRIMARY,arm) for arm in ARMS[1:-1]]
 if ITEM=='27':

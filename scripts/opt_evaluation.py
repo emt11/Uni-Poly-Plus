@@ -9,7 +9,7 @@ import numpy as np
 from scripts.base_physhead_eval import PAPER
 from scripts.native_path_model import relations
 from scripts.opt_registry import (ARMS, CACHE, DOWN, OUT, PLAN, ROOT, SPLITS, TASKS, config, CONTROL,
-                                  PRIMARY, PAIRS, LOG, ITEM, SCRATCH_ADD256, accounting)
+                                  PRIMARY, PAIRS, LOG, ITEM, SCRATCH_ADD256, ADD256_RESTORE, accounting)
 from scripts.periodic_opt_device import attempt_gpu, environment, gpu
 from scripts.run_ua3d_base_ptmid_r1 import read, write
 from src.dataset.ua2d_a020_fp_fusion import source_rows
@@ -56,13 +56,23 @@ def freeze(jobs):
     write(OUT / 'frozen.json', dict(plan=PLAN, time=time.time(), primary=PRIMARY, units=result))
 
 
+def scratch_atom_counts(frozen):
+    from src.dataset.graph_data import build_periodic_multimer_mol
+
+    smiles = {chem for unit in frozen['units'].values() for chem in unit['smiles']}
+    # The archived relation table recorded this same repeat-unit atom count.
+    return {chem: build_periodic_multimer_mol(chem, 3, close_periodic=False)[1]['base_atom_count']
+            for chem in sorted(smiles)}
+
+
 def audit():
     jobs = read(OUT / 'jobs.json')
     frozen = read(OUT / 'frozen.json')
     if (frozen['plan'] != PLAN or frozen['primary'] != PRIMARY
             or len(frozen['units']) != len(UNITS) or len(jobs['fit']) != len({trajectory(*u) for u in UNITS}) or len(jobs['test']) != len(UNITS)):
         raise ValueError('incomplete formal inventory')
-    structure = relations()
+    atom_counts = (scratch_atom_counts(frozen) if SCRATCH_ADD256 or ADD256_RESTORE
+                   else {chem: record[0] for chem, record in relations().items()})
     formal, by_metric, by_size = {}, {}, {}
     for arm in ARMS:
         scores = {name: {task: [] for task in TASKS} for name in ('r2','rmse','mae')}
@@ -96,7 +106,7 @@ def audit():
                     measured = metrics(original,p['y_pred'])
                     residual = p['y_pred'].astype(np.float64) - original.astype(np.float64)
                     for chem, error in zip(smiles,residual):
-                        n = structure[chem][0]
+                        n = atom_counts[chem]
                         size_errors['1-15' if n <= 15 else '16-30' if n <= 30 else '31+'].append(error)
                 if measured != read(folder / 'metrics.json'):
                     raise ValueError(f'formal metric mismatch: {key}')
@@ -164,7 +174,7 @@ def audit():
         write(OUT/'interaction.json',dict(formula='(CR-C)-(R-A)',macro=direct,fold_paired=paired['CR-C-R+A']))
     primary = formal[PRIMARY]['macro']
     scratch = {}
-    if SCRATCH_ADD256:
+    if SCRATCH_ADD256 or ADD256_RESTORE:
         from scripts.opt_add256_scratch import ORIGINAL, GPU2_REFERENCE, FOUR_CARD_REFERENCE
         anchors = dict(original=read(ORIGINAL/'results.json')['formal']['ADD256']['macro'],
                        gpu2_prior=read(GPU2_REFERENCE)['formal']['A']['r2']['macro'],
@@ -172,6 +182,10 @@ def audit():
         scratch.update(target_met=primary>=0.802, near_target_met=primary>=0.800,
                        gap_to_0_802=0.802-primary, reference_macro=anchors,
                        delta_to_reference={name:primary-value for name,value in anchors.items()})
+    if ADD256_RESTORE:
+        paired_gain = primary - formal[CONTROL]['macro']
+        scratch.update(paired_gain=paired_gain, paired_gain_pass=paired_gain > .003,
+                       seed_confirmation_eligible=primary >= .800 and paired_gain > .003)
     write(OUT / 'results.json',dict(plan=PLAN, formal=formal, primary=PRIMARY, historical_base=REFERENCE,
           **({'target_met':primary>=TARGET} | scratch), performance_pass=primary>=THRESHOLD,
           independent_review='PENDING', contrasts={f'{a}-{b}':formal[a]['macro']-formal[b]['macro'] for a,b in PAIRS},
@@ -179,13 +193,24 @@ def audit():
 
     source_note=('冻结第 06 项同期 A 的逐折 BEST，并拟合独立残差头。' if ITEM in ('27','28') else
                  '各臂预训练来源与训练预算见登记及 PT 冻结记录。' if (OUT/'pt_frozen.json').is_file() else 'MID50。')
+    revision, comparison_name, comparison_value = 'r1', 'Δ同期控制', formal[CONTROL]['macro']
+    paper_link = '../../../../SOTA_RESULT.md'
+    detail = '完整逐折配对差、RMSE/MAE、结构大小分组及累计消费见 [正式数据](results.json)。'
     if SCRATCH_ADD256:
         source_note = '从原未训练 step0 开始，物理 GPU2 串行执行四个逻辑副本的微批梯度与原顺序归并。'
-    report = [f'# {PLAN} / r1', '', source_note+'固定 FT seed 42，七任务 paper5_outer 共享开发 TEST。', '',
-              '|臂|正式 macro R²|Δ同期控制|Δ历史 F|', '|---|---:|---:|---:|']
+        revision, comparison_name, comparison_value = 'r1-gpu2', 'Δ历史 ADD256', scratch['reference_macro']['original']
+        paper_link = '../../../SOTA_RESULT.md'
+        detail = '逐折指标、RMSE/MAE、结构大小分组和累计消费见 [正式数据](results.json)。'
+    if ADD256_RESTORE:
+        source_note = '两臂从同一未训练 step0 开始预训练，ZERO 和 RESTORE 的键长与键角恢复权重分别为 0 和 0.05。'
+        revision, comparison_name = OUT.name, 'Δ同期 ZERO'
+        paper_link = '../../../SOTA_RESULT.md'
+    base_name = 'Δ指定 BASE' if SCRATCH_ADD256 or ADD256_RESTORE else 'Δ历史 F'
+    report = [f'# {PLAN} / {revision}', '', source_note+'固定 FT seed 42，七任务 paper5_outer 共享开发 TEST。', '',
+              f'|臂|正式 macro R²|{comparison_name}|{base_name}|', '|---|---:|---:|---:|']
     for arm in ARMS:
         value = formal[arm]['macro']
-        report.append(f"|{arm}|{value:.3f}|{value-formal[CONTROL]['macro']:+.3f}|{value-REFERENCE:+.3f}|")
+        report.append(f"|{arm}|{value:.3f}|{value-comparison_value:+.3f}|{value-REFERENCE:+.3f}|")
     report += ['', '|任务|'+'|'.join(ARMS)+'|论文最佳 mean±std|对应模型|主候选−论文|',
                '|---|'+'---:|'*len(ARMS)+'---:|---|---:|']
     for task in TASKS:
@@ -196,12 +221,15 @@ def audit():
                       +f"|{mean:.3f}±{std:.3f}|{paper_model}|{formal[PRIMARY]['tasks'][task]['mean']-mean:+.3f}|")
     target = scratch.get('target_met', primary>=TARGET)
     report += ['', f'主候选 {PRIMARY} 原值 {primary!r}，target_met={target}，performance_pass={primary>=THRESHOLD}。',
-               '独立审查 PENDING。论文逐任务最佳配置、样本与训练种子口径见 [参考表](../../../../SOTA_RESULT.md)。',
-               '完整逐折配对差、RMSE/MAE、结构大小分组及累计消费见 [正式数据](results.json)。']
-    if SCRATCH_ADD256:
+               f'独立审查 PENDING。论文逐任务最佳配置、样本与训练种子口径见 [参考表]({paper_link})。',
+               detail]
+    if SCRATCH_ADD256 or ADD256_RESTORE:
         report += ['', '接近目标按预登记未舍入 ≥0.800 判定，严格目标 ≥0.802。',
-                   f"near_target_met={scratch['near_target_met']}，距离 0.802 为 {scratch['gap_to_0_802']:+.3f}。",
-                   '跨周期完整精度数值差见 results.json。']
+                   f"near_target_met={scratch['near_target_met']}，距离 0.802 为 {scratch['gap_to_0_802']:.3f}。",
+                   '跨周期参考为历史共享开发 TEST。完整精度数值差见 results.json。']
+    if ADD256_RESTORE:
+        report += [f"RESTORE−ZERO={scratch['paired_gain']:+.3f}，paired_gain_pass={scratch['paired_gain_pass']}，"
+                   f"seed_confirmation_eligible={scratch['seed_confirmation_eligible']}。"]
     if ITEM=='11':
         report+=['',f"四格交互 (CR−C)−(R−A) = {direct:+.3f}；完整精度及七任务全部逐折结果见 [交互数据](interaction.json)。"]
     (OUT/'report.md').write_text('\n'.join(report)+'\n')

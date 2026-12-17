@@ -10,9 +10,11 @@ from scripts.run_ua3d_base_ptmid_r1 import read, write
 
 
 class CompactPT(WidthEncoder,Objective):
-    def __init__(self,initial,arm):
+    def __init__(self,initial,arm,*,restoration_weight=None):
         super().__init__('26',arm,initial)
         self.compact(arm,initial['state_dict'])
+        if restoration_weight is not None:
+            self.add_restoration(WIDTH, restoration_weight)
 
 
 def attempt_interval(job):

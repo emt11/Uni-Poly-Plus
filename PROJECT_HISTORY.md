@@ -1,6 +1,8 @@
 # Uni-Poly 项目实验历史
 
-更新于 2026-12-08 UTC。正文保留指定 BASE、关键正式结果、失败结论和复核入口。逐折原始值、预算、冻结、真实 exit 和独立审查见对应结果与日志。指标显示三位小数，排序、差值与门槛使用未舍入值。
+更新于 2026-12-17 UTC。指标显示三位小数，历史排序、差值与门槛沿用各轮未舍入结果。
+
+> **证据状态。** 2026-12-15 清理了此前的运行目录。早期条目的路径与留存说明反映当时状态。原 BASE 仍只有数值归档。此后五轮的[公开折表与复核说明](docs/research/2026-12-17/README.md)可随 Git 查阅，逐样本原件留在实验服务器。
 
 ## 1. 当前模型基线
 
@@ -44,10 +46,11 @@
 | `UA3D-ADD256-PT20K-20261207/r1`，四卡从步零新训 | 0.784 / 0.793 / 0.788 / 0.789 | 5K、10K、15K、20K 各端点完成 35 折 FT 与 TEST，独审 PASS。原 10K 与本轮 10K 的训练记录在第 125 步首次观测到差异，本轮延至 20K 仍低于原端点。[正式结果](results/ua3d_add256_pt20k_20261207/r1/results.json) · [独审](results/ua3d_add256_pt20k_20261207/r1/result_review.json) |
 | `UA3D-ADD256-GPU2-20261207/r1`，GPU2 从步零新训两次 | 0.789 / 0.789 | 两条 10K 轨迹各完成 35 折，35 对 BEST 与 5,875 行预测逐位一致。独审 PASS，项目性能未通过。[正式结果](results/ua3d_add256_gpu2_20261207/r1/results.json) · [独审](results/ua3d_add256_gpu2_20261207/r1/result_review.json) |
 | `UA3D-ADD256-20261206/r1`，迁移两项 PT 改动 | 0.786 / 0.784 | FRAGMENT 和 WINDOW1008 相对原 ADD256 分别为 −0.015、−0.017。两条 PT、70 折 FT、70 折正式 TEST，独审 PASS。[正式结果](results/ua3d_add256_20261206/r1/results.json) · [独审](results/ua3d_add256_20261206/r1/result_review.json) |
+| `UA3D-ADD256-SCRATCH-20261208/r1-gpu2`，GPU2 从步零串行执行四个逻辑副本 | 0.790 | 未舍入 `0.7898629562188523`。较前次 GPU2 新训 +0.001，较第 26 项 −0.012，未达 0.800 接近线或 0.802 目标。10K PT、35 折 FT 和 TEST 均完整，单次终局 CPU 审计 exit 0，独审 PENDING。[正式结果](results/ua3d_add256_scratch_20261208/r1-gpu2/results.json) · [报告](results/ua3d_add256_scratch_20261208/r1-gpu2/report.md) |
 
 - **复现依赖。** 原 10K 端点、35 个原头、35 个原 BEST 和 35 份原预测均可定位。OLD 的逐位一致结论可从留存结果和独审回执复核，OLD 的原始逐折预测当前路径已缺失。 [PT 冻结](results/ua3d_optimization_20261124/26/r1/pt_frozen.json) · [折内冻结](results/ua3d_optimization_20261124/26/r1/frozen.json) · [作业账本](results/ua3d_optimization_20261124/26/r1/jobs.json)
 - **解释边界。** OLD 较 GPU2 A 共提升 +0.013，全量差值有 21/35 折同时涉及下游设备变化。固定原端点和折头已复现同一共享开发 TEST 成绩。已评价的新端点均低于原端点，跨 PT 稳定性尚未证实。 [分设备配对](results/ua3d_oldg2_20261207/r1/report.md)
-- **验收口径。** 已复现三位小数 0.802。未舍入原值距离严格 0.802 差 `0.0002354629353649`。 [当前复现与优化计划](CURRENT_PLAN.md)
+- **验收口径。** 固定原端点时已复现三位小数 0.802，未舍入原值距离严格 0.802 差 `0.0002354629353649`。GPU2 串行四逻辑副本的从零实验距 0.802 为 0.012，PT 记录在第 125 步首次偏离原轨迹。相对原第 26 项，EPS、Nc、Ei 分别为 −0.040、−0.027、−0.015。 [从零实验结项](CURRENT_PLAN.md#正式结果与收尾) · [PT 封存](results/ua3d_add256_scratch_20261208/r1-gpu2/pt_frozen.json)
 
 ## 28 项 BASE 优化结项
 
@@ -111,6 +114,70 @@
 | PCGR、READOPT、PTANCHOR、GATE-FP、PTMID/r1 | 历史开发门槛、资源或工程停止的各轮保留原状态，缺正式 TEST 的轮次记未完成/不可比较。PTMID/r2 后续完成正式 TEST。[PTANCHOR](results/ua3d_base_ptanchor_20261117/r1/report.md) · [PTMID](results/ua3d_base_ptmid_20261119/r1/report.md) |
 | FPRES、COUNTPRIOR、PCGRFORMAL | FPRES 为 0.797，配对 +0.004。计数核在两次正式评估为 0.772、0.768。PCGR 原冻结模型后来补做正式 TEST 为 0.793，Δ指定 BASE −0.012。[FPRES](results/ua3d_base_fpres_20261120/r1/report.md) · [PCGRFORMAL](results/ua3d_base_pcgrformal_20261121/r1/report.md) |
 | PERIODIC-CELL、PERIODIC-OPT（11 月） | 已完成的几何周期保留逐折与视图诊断。PERIODIC-OPT 的 JOINT 与匹配 BASE 均展示为 0.795，未达到项目目标。[周期单元](results/ua3d_periodic_cell_20261121/r1/report.md) · [周期优化](results/ua3d_periodic_opt_20261123/r1/report.md) |
+
+## 2026-12-11 · UA3D-CHAINWINDOW 三聚体单／多构象正式对照
+
+以同一 P-SMILES、A/PT42 和 FT seed 42+fold 比较原单构象与最多三个开放三聚体构象的等权 3D 表示。共享开发评价 paper5_outer 七任务五折，物理 GPU2，0 新 PT，70 FT、70 正式 TEST，70 个单模型 BEST 在正式 TEST 前统一冻结。新增构象来自相同 ETKDGv3/MMFF94 配方；对照与候选保留相同 15 条缺失 3D 行。七任务等权 macro R² 为单构象 0.783、多构象 0.793，未舍入配对差 +0.009803916481587282。至少有两个构象的 5,860 条共同覆盖记录，配对差 +0.009793754808565067。多构象相对指定 BASE 的未舍入差为 −0.0121017978943474，performance_pass=false，target_met=false。超过同期正增益留存线，保留候选全部 35 份 BEST 及同期对照、几何与加载依赖。独立正式复算 PASS，真实 exit 0。[正式结果](results/ua3d_chainwindow_20261211/trimer_only/fit/results.json) · [冻结清单](results/ua3d_chainwindow_20261211/trimer_only/fit/frozen.json) · [独审](results/ua3d_chainwindow_20261211/trimer_only/review/formal_independent.json)
+
+无标签 PI1M 分层审查另取 128 个结构，每个三次构象搜索。384 次均通过项目有效性检查，其中 29 次达到固定迭代预算内的 MMFF94 收敛。对每个起点对先求该结构各位点的平均绝对差，再取 384 对的中位数，中央键长为 0.003 Å、键角为 1.425°、跨接缝四原子路径二面角的圆周差为 72.265°。本对照检验单／多构象采样对有限三聚体表征的贡献，未测量链长、无限链周期或跨训练种子稳定性。[几何独审](results/ua3d_chainwindow_20261211/trimer_only/review/geometry_independent.json)
+
+## 2026-12-12 · UA3D-CHAIN-20261212 / r1 科学方案、r2 调度
+
+原 paper5_outer 七任务五折，共 8 次新 PT、32 组各 35 次解析拟合与正式 TEST，1,120 折、188,000 行预测均完成复算。按四根种子宏分均值，固定第 26 项原 ADD256 父模型、几何辅助预训练与多构象均值的 FM 为 0.803，相对原 ADD256 为 +0.002，较指定 BASE 为 −0.001。同期主候选 FD 增加同位点离散度后四根均略低于 FM。所有轨迹均未超过 0.810，performance_pass=false，target_met=false。指定 BASE 不变，独审 PENDING。
+
+在新 PT 根 42 下，残差模型将 A05 三个父模型的宏分极差从 0.015 降到 0.004，原与串行 ADD256 两条路径从 0.012 降到 0.002。A05 组 EPS、Xc 跨父任务极差仍超过 0.020。跨父与固定父的稳定性口径不同。历史原 BASE 权重未参与。详见[正式报告](results/ua3d_chain_20261212/r1/report.md)、[精度与配对](results/ua3d_chain_20261212/r1/summary.json)、[历史与链表征审查](results/ua3d_readout_audit_20261212/r1/review.md)、[冻结](results/ua3d_chain_20261212/r1/frozen.json)和[留存](results/ua3d_chain_20261212/r1/retained.json)。
+
+## 2026-12-12 · UA3D-RESPONSE-20261212 / r1，调度与输入修订至 r1e
+
+原七任务 paper5_outer、共享开发正式 TEST。四根 PT 等权汇总单模型分数，**D 与主候选 L 均为 0.811**。未舍入均值 D 居首，D 的四根均严格高于 0.810。D 结合周期顺序、三聚体零场轨道与全局外场响应，以同折第 26 项 ADD256 为固定先验均值的来源。主候选 L 另将响应投影到中央单元物理键。L−O +0.004，四根均正，L−D 略负且绝对差小于 0.001，L−U +0.018。不能将全部收益归于局部映射。指定 BASE 保留。两者较 BASE 均 +0.006，稳定目标达成，项目 Δ≥0.010 未达，独审 PENDING。
+
+固定新 PT 根 42，只对 L 更换父网络。两条 ADD 路径的宏分极差从 0.012 降至不足 0.001，三条 A05 重训来源从 0.015 降至 0.005，A05 仍有一条 0.808，Xc 任务极差 0.026。历史原 BASE 权重缺失。以上结果无法证明全流程从零跨种子达标。
+
+**资源合规 DEVIATION。** 共享控制器同期补位。合并两边进程账本有 12 个五路区间，GPU2 在其中一个区间内 7 次采到 5 个上下文。峰值温度 46°C，最低空闲显存 42.4 GiB。无 OOM 或缺行，不重新评估。[资源记录](results/ua3d_response_20261212/r1/concurrency.json)
+
+8 PT、1,120 FT、1,120 TEST 和 188,000 条预测核对完毕，最终派发、全量审计与清理后复核 exit 0。保留 980 份 BEST、8 个 PT 端点及全部原始预测。历史工程退出见 [运行修订](CURRENT_PLAN.md) 与 [账本](results/ua3d_response_20261212/r1/scheduler_r1e/jobs.json)。[报告和论文对照](results/ua3d_response_20261212/r1/report.md) · [完整精度](results/ua3d_response_20261212/r1/summary.json) · [留存](results/ua3d_response_20261212/r1/retained.json) · [加载器](scripts/response_readout.py)
+
+## 2026-12-12 · UA3D-SPSN-20261211 / r5 和 UA3D-RELATIVE-20261212 / r1
+
+七任务 paper5_outer 共享开发评价，各配方三根等权。SPSN 1,050 折、176,250 行，主候选 A5 为 0.761，原参照 R3 为 0.774，同期从零 BASE 为 0.788。A3−A2 未舍入 0.0030748272967230004，额外分支同时改变参数量。持久秩替换、跨阶传播和零初始化残差均未提高平均精度。相对同调 630 折、105,750 行，H 为 0.803，相对同期图对照 G 为 −0.001，较同期重训 BASE 为 +0.014，较历史 BASE 为 −0.002。H−H0 为 +0.006，包含电子输入与额外核。两轮主候选均未通过 0.810 绝对线和历史 +0.010 线，未替换指定 BASE。
+
+控制器、逐行复算和收尾复核均 exit 0。共享调度 DEVIATION，合并四周期记录发现 22 个五路时间窗口，其中一个在 GPU2 有实际五上下文采样。两个后续发起器已加共享文件锁，7 项 CPU 检查通过。另对 RESPONSE 的 188,000 行做只读交叉复算，L 四根 0.811。归属见上节，不构成 PH 增益。独审仍为 PENDING。
+
+[完整报告](../Uni-Poly-spsn-20261211/reports/new_model/FINAL_REPORT.md) · [SPSN 完整精度](results/ua3d_spsn_20261211/r5/verified.json) · [相对同调完整精度](results/ua3d_relative_20261212/r1/report.json) · [收尾核验](results/ua3d_spsn_20261211/r5/close/recheck.json) · [共享并发复核](results/ua3d_spsn_20261211/r5/shared/overlap.json) · [公开提交](https://github.com/emt11/Uni-Poly-Plus/tree/69542c5e5264da95ec9a731ccef690276916dd87)
+
+## 2026-12-15 UA3D-DIRECT-20261213
+
+**r1 未达到 0.815 的目标，保留指定 BASE。** 原七任务 `paper5_outer`，PT 42、142、242 与 FT 42、43 交叉。各任务五折平均后七任务等权，再等权平均六个种子组合。原生 ADD256/F0 以 0.791 居本轮首位，仍比指定 BASE 的历史 macro R² 低 0.013。
+
+|主候选|六格平均 macro R²|六格样本 SD|同期主比较|Δ × 1,000|正向格|
+|---|---:|---:|---|---:|---:|
+|A · ADD256/F3|0.788|0.003|真实物理键 − 同类错配 F2|+3.267|5/6|
+|A · 重训 BASE/F3|0.782|0.005|真实物理键 − 同类错配 F2|−1.840|2/6|
+|B · ADD256/T3|0.780|0.007|真实包含 − 同参数广播 T2|+0.357|2/6|
+
+- **物理键对应。** ADD256 上真实配对优于错配，但较原生 F0 低 0.004，PT 242 下相对错配的平均差也转负。重训 BASE 未复现该增益。
+- **表面拓扑。** B0 在 3,646 个有效结构中发现 1,505 个有稳健分裂，906 个同时具备可辨的包含关系。T3 相对显式秩表 T1 提高 0.008，六格全正，但该对照同时改变容量和局部化学信息。同参数主比较未支持真实包含路由的稳定贡献。
+- **共同限制。** 两个 ADD256 主比较的正差都集中在 Xc。按预登记敏感性分析排除 Xc 后，其余六项的平均差分别为 −0.001 和 −0.003。正式计分保留七项。B 的三个 Egc 折存在组内训练设备差异，不能分离设备影响。
+
+按六格误差分解，固定共同误差并将跨种子波动设为零，各配方的理论值最高也只有 0.812。仅降低当前配方的训练波动不足以达到 0.815。
+
+A、B 正式 TEST 完成，B0 物理可行性通过。三阶段在清理前均已通过独审。所有配方均未达到项目性能、分数及稳定性要求。联合 C11 与外部泛化未执行，`target_met` 为未完成／不可比较。结果限于共享开发评价，原始证据已清空，详见[本轮结果与七任务对照](CURRENT_PLAN.md#本轮正式结果与结论)。
+
+## 2026-12-16 至 17 · 七任务五轮正式 TEST
+
+沿用原七任务、5,875 行、五折和 15 行缺失 3D，PT 42/142/242 × FT 42/43。先算五折均值、再对七任务和六个单模型分数依次等权。五轮的 57 个配方共 1,050 个正式评价作业、11,970 个配方折次、2,009,250 行预测，逐行比对与算术复核通过。所有主候选均未达到指定 BASE 加 0.010 的项目线。指定 BASE 不变。
+
+| 任务 ID | 主候选 | 平均 macro R² | 同期主差，千分点 | 独审 |
+|---|---|---:|---:|---|
+| UA3D-CHAINMAP-20261215 / r1 | J | 0.810 | J−C +0.817 | 通过 |
+| UA3D-ORDER-RESPONSE-20261216 / r1 | TRUE_CROSS | 0.810 | TRUE_CROSS−TRUE_SEP −0.754 | 通过 |
+| UA3D-ADD256-FTDRIFT-20261216 / r1，执行修订 r2 | F11 | 0.790 | F11−F00 −1.323 | 待审 |
+| UA3D-CONTACTPH-20261217 / r1 | J | 0.812 | J−C +0.558 | 通过 |
+| UA3D-TDRPH-20261217 / r1 | F1111 | 0.811 | F1111−F0000 +0.190 | 通过 |
+
+前两项的未舍入均值均低于 0.810。CONTACTPH 的化学与电子交互对照 B 为 0.813，六组均高于 0.810。该轮 J 与四项联合的 F1111 均通过各自均值目标和稳定性要求，但相对 B、K 两个各自的强对照分别低 0.825、0.875 千分点。跨构象 PH 相对共享边像有小幅正差，尚未超过普通接触重叠对照。结论限于共享开发评价。
+
+[五轮结果与七任务对照](docs/research/2026-12-17/README.md) · [完整精度](docs/research/2026-12-17/models.csv) · [配对与交互](docs/research/2026-12-17/contrasts.csv) · [正式运行与收尾](CURRENT_PLAN.md)
 
 ## 原文归档
 

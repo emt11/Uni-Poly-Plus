@@ -1,3 +1,23 @@
+# New top-level paths stay local unless listed here. Tracked files still
+# require an explicit review of the index before publication.
+/*
+!/.gitignore
+!/README.md
+!/AGENTS.md
+!/CURRENT_PLAN.md
+!/MODEL_OPTIMIZATION_PLAN.md
+!/PIPELINE.md
+!/PROJECT_HISTORY.md
+!/SOTA_RESULT.md
+!/TDL_PH_SURFACE_IDEAS.md
+!/configs/
+!/scripts/
+!/src/
+!/tests/
+!/docs/
+/docs/*
+!/docs/research/
+
 # Python caches
 __pycache__/
 *.py[cod]
@@ -34,6 +54,7 @@ saved_models/
 checkpoints/
 pretrained_models/
 data/
+/Data/
 *.ckpt
 *.pt
 *.pth
@@ -64,9 +85,9 @@ credentials/
 
 # Personal notes are not part of the research handoff.
 /TODO.md
+/PH.md
 
-# Publish curated Markdown/JSON/CSV research evidence under docs/research/.
-# Keep raw logs/, results/, data/ and checkpoints local; no blanket ignore for docs/.
+# Only publish curated research evidence. Keep raw outputs and data local.
 
 # Generated dataset caches
 data/processed/

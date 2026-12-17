@@ -2,11 +2,13 @@
 from src.training import seed_policy
 import argparse
 from collections import Counter
+import hashlib
 import json
 import multiprocessing as mp
 import os
 from pathlib import Path
 import shutil
+import struct
 import time
 import traceback
 
@@ -27,11 +29,17 @@ from src.modules import ua2d_p10k_nofp_align as modal_rng
 from src.training.ua2d_p10k_nofp_align import pt_learning_rate
 from src.training.ua3m_paperfuse import window_objective
 
+ADD256_RESTORE = ITEM == '26' and study.ADD256_RESTORE
+
 
 def run(arm, folder, resume_from=None, *, serial_replicas=False):
-    if serial_replicas and ((ITEM, arm) != ('26', 'ADD256') or DATA_PARALLEL
+    compact_serial_arm = ITEM == '26' and (arm == 'ADD256' or ADD256_RESTORE and arm in ARMS)
+    if serial_replicas and (not compact_serial_arm or DATA_PARALLEL
                             or seed_policy.ordinary() or resume_from is not None):
         raise ValueError('serial replicas require the historical ADD256 recipe initialized at step zero')
+    if ADD256_RESTORE and (DATA_PARALLEL != study.ADD256_RESTORE_FOUR
+                           or serial_replicas == study.ADD256_RESTORE_FOUR or resume_from is not None):
+        raise ValueError('the ADD256 restoration pair requires the registered four-replica protocol from step zero')
     if seed_policy.ordinary() and (ITEM != '26' or arm != 'ADD256' or resume_from is not None):
         raise ValueError('ordinary numbered PT requires a new ADD256 trajectory')
     start_update=0
@@ -96,7 +104,10 @@ def run(arm, folder, resume_from=None, *, serial_replicas=False):
         provenance = {}
         if serial_replicas:
             provenance = dict(pt_execution='serial_replicas', logical_replicas=4)
-            config.update(provenance)
+        if ADD256_RESTORE:
+            provenance.update(pt_execution=study.RESTORE_EXECUTION, logical_replicas=4,
+                              restoration_weight=model.restoration_weight)
+        config.update(provenance)
         if seed_policy.ordinary():
             provenance = dict(seed_policy=seed_policy.ORDINARY, plan=study.ORDINARY_PT_PLAN)
             config.update(provenance, width_initialization='model_rng', augmentation_rng='sample_position')
@@ -144,6 +155,8 @@ def run(arm, folder, resume_from=None, *, serial_replicas=False):
         io_guard=(SharedPretrainingIO(folder) if os.getenv('UNI_OPT_PT_SHARED_WORKER') == '1'
                   else PretrainingIO(folder))
         iterator=iter(stream)
+        order_digest = hashlib.sha256() if ADD256_RESTORE else None
+        pack_ids = struct.Struct('<168q').pack if order_digest is not None else None
         if resume_from is not None:
             if not torch.equal(stream.generator.get_state(),loader_rng):
                 raise ValueError('resumed loader worker base seed differs from parent')
@@ -165,6 +178,9 @@ def run(arm, folder, resume_from=None, *, serial_replicas=False):
                     packet=next(iterator)
                     if packet.trace['micro_index']!=6*u+j or len(packet.trace['logical_slots'])!=168:
                         raise ValueError('PT stream order')
+                    if order_digest is not None:
+                        order_digest.update(pack_ids(*packet.trace['logical_slots']))
+                        order_digest.update(pack_ids(*packet.trace['source_rows']))
                     state['microbatches']+=1
                     state['presentations']+=168
                     if expected is not None:
@@ -243,6 +259,8 @@ def run(arm, folder, resume_from=None, *, serial_replicas=False):
                     observed_class_frequency=model.past_classes.cpu().tolist()))
         if arm=='2H_PT' and torch.count_nonzero(model.o8.extra_bias.weight):
             raise ValueError('inactive PT bias should remain zero')
+        if order_digest is not None:
+            state['source_order_sha256'] = order_digest.hexdigest()
         state['status']='COMPLETE'
     except BaseException:
         state.update(status='FAILED',error=traceback.format_exc())

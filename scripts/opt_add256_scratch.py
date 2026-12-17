@@ -11,7 +11,7 @@ import time
 
 from scripts.opt_path_pretrain import CACHE as PT_CACHE, INITIAL
 from scripts.opt_registry import CACHE, LOG, OUT, PLAN, ROOT, SPLITS, TASKS, SCRATCH_ADD256
-from scripts.periodic_opt_device import UUID, environment
+from scripts.periodic_opt_device import PHYSICAL, PHYSICAL_GPUS, UUID, UUIDS, environment
 from scripts.run_ua3d_base_ptmid_r1 import read, write
 from src.training.glt_dual_runtime import require_tmux
 
@@ -32,27 +32,31 @@ def disk_bytes():
     return sum(int(line.split()[0]) for line in report.splitlines())
 
 
-def call(name, module, args, *, cuda):
+def call(name, module, args, *, cuda, pt_folder=None, pt_resources=None):
     command = [sys.executable, '-m', module, *args]
     receipt = LOG / f'{name}.exit'
     job_path = OUT / f'{name}_job.json'
     env = environment(cuda)
+    devices = PHYSICAL_GPUS if cuda else ()
     record = dict(command=command, cwd=str(ROOT), start=time.time(), receipt=str(receipt),
-                  physical_gpu=2 if cuda else None, visible=env['CUDA_VISIBLE_DEVICES'], exit=None)
+                  physical_gpu=PHYSICAL if cuda else None, physical_gpus=list(devices),
+                  gpu_uuids=[UUIDS[str(card)] for card in devices], visible=env['CUDA_VISIBLE_DEVICES'], exit=None)
+    if pt_folder is not None and pt_resources is None:
+        from scripts.opt_controller import resources
+        pt_resources = resources
     with (LOG / f'{name}.log').open('x', buffering=1) as log:
         write(job_path, record)
         with subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT) as child:
             record['pid'] = child.pid
             write(job_path, record)
-            if name == 'pretrain':
-                from scripts.opt_controller import REPORT_INTERVAL, resources
-                progress = OUT / 'pretrain/ADD256/attempt1/consumption.json'
+            if pt_folder is not None:
+                progress = pt_folder / 'consumption.json'
                 while True:
                     try:
-                        code = child.wait(timeout=REPORT_INTERVAL)
+                        code = child.wait(timeout=1800)
                         break
                     except subprocess.TimeoutExpired:
-                        sample = dict(time=time.time(), phase='pretrain', pid=child.pid, resources=resources(),
+                        sample = dict(time=time.time(), phase='pretrain', pid=child.pid, resources=pt_resources(),
                                       disk_bytes=disk_bytes(), consumption=read(progress) if progress.is_file() else None)
                         with (OUT / 'pt_monitor.jsonl').open('a') as monitor:
                             monitor.write(json.dumps(sample, allow_nan=False) + '\n')
@@ -117,7 +121,8 @@ def main():
         write(OUT / 'status.json', dict(status='RUNNING', phase='pretrain', time=time.time(),
                                         physical_gpu=2, gpu_uuid=UUID, fit_done=0, test_done=0))
         try:
-            job = call('pretrain', 'scripts.opt_pt_fit', ['ADD256', str(folder), '--serial-replicas'], cuda=True)
+            job = call('pretrain', 'scripts.opt_pt_fit', ['ADD256', str(folder), '--serial-replicas'],
+                       cuda=True, pt_folder=folder)
             seal_pt(folder, job)
         except SystemExit as exc:
             write(OUT / 'status.json', dict(status='STOPPED_PT_FAILURE', phase='pretrain', time=time.time(),

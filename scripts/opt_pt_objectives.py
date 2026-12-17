@@ -12,6 +12,7 @@ from src.modules.ua2d_p10k_nofp_align import branch_deterministic_rng
 STUDIES={'13':('SAME','RENUMBER','RECUT'),'14':('IID','FRAGMENT'),
          '15':('JOINT256','JOINT128','FACT128'),'16':('ZERO','RESTORE'),'17':('MICRO168','WINDOW1008'),'18':('STANDARD','FP_AUX'),'19':('ORDERED','UNIFORM','WEIGHTED'),
          '26':('WIDE512','DOT256','ADD256')}
+RESTORATION_WEIGHTS = {'ZERO': 0., 'RESTORE': .05}
 
 
 def encode_class(lo,hi,kind):
@@ -64,6 +65,7 @@ class Objective(base.PTModel):
         base.native.strict_module_state(self,initial['state_dict'])
         self.item,self.treatment=item,arm
         self.diag={}
+        self.restoration_weight = None
         if item=='18':
             from src.modules.ua3d_base_gate_fp_r1 import FP_SEED
             with torch.random.fork_rng(devices=[]):
@@ -79,10 +81,14 @@ class Objective(base.PTModel):
                 elif arm=='FACT128':
                     self.line_head=FactoredHead()
         if item=='16':
-            with torch.random.fork_rng(devices=[]):
-                torch.default_generator.manual_seed(120216)
-                self.restore_length=nn.Sequential(nn.Linear(512,64),nn.GELU(),nn.Linear(64,1))
-                self.restore_angle=nn.Sequential(nn.Linear(1024,64),nn.GELU(),nn.Linear(64,2))
+            self.add_restoration(512, RESTORATION_WEIGHTS[arm])
+
+    def add_restoration(self, width, weight):
+        self.restoration_weight = weight
+        with torch.random.fork_rng(devices=[]):
+            torch.default_generator.manual_seed(120216)
+            self.restore_length = nn.Sequential(nn.Linear(width,64),nn.GELU(),nn.Linear(64,1))
+            self.restore_angle = nn.Sequential(nn.Linear(2*width,64),nn.GELU(),nn.Linear(64,2))
 
     def weights(self):
         result=super().weights()
@@ -90,8 +96,8 @@ class Objective(base.PTModel):
             result['fp_prediction']=.10 if self.treatment=='FP_AUX' else 0.
         if self.item=='13':
             result['consistency_2d']=.08
-        if self.item=='16':
-            result['restore_length']=result['restore_angle']=.05 if self.treatment=='RESTORE' else 0.
+        if self.restoration_weight is not None:
+            result['restore_length'] = result['restore_angle'] = self.restoration_weight
         return result
 
     def target_counts(self,batch,labels):
@@ -100,7 +106,7 @@ class Objective(base.PTModel):
             result['fp_prediction']=torch.tensor(float(len(batch.identity)))
         if self.item=='13':
             result['consistency_2d']=torch.tensor(float(len(batch.identity)))
-        if self.item=='16':
+        if self.restoration_weight is not None:
             for target,ids in [('restore_length',labels['distance_ids']),('restore_angle',labels['angle_pairs'][:,0])]:
                 result[target]=torch.tensor(float(len(batch.two_d.bond_batch[ids].unique())))
         return result
@@ -157,7 +163,7 @@ class Objective(base.PTModel):
             original=F.normalize(atoms[labels['physical_origin']].float(),dim=1)
             diff=(original-F.normalize(second.float(),dim=1)).square().sum(1)
             sums['consistency_2d'],counts['consistency_2d']=task_sum(diff,view.canonical_graph_index,n)
-        if self.item=='16':
+        if self.restoration_weight is not None:
             ids=labels['distance_ids']
             pairs=labels['angle_pairs']
             left,right=bonds[pairs[:,0]],bonds[pairs[:,1]]
