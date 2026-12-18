@@ -1,0 +1,181 @@
+{
+  "plan": "UA3D-REPEAT-POSE/r1",
+  "reference_commit": "eec116bd7998ce423935c5bc00ec4484648b1cde",
+  "protocol": "paper5_outer",
+  "tasks": [
+    "eea",
+    "egb",
+    "egc",
+    "ei",
+    "eps",
+    "nc",
+    "xc"
+  ],
+  "n_rows": [
+    368,
+    561,
+    3380,
+    370,
+    382,
+    382,
+    432
+  ],
+  "folds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "paired_pt": [
+    42,
+    142,
+    242
+  ],
+  "ft": [
+    42,
+    43
+  ],
+  "ft_add_fold": false,
+  "main": "J",
+  "matched_control": "I",
+  "practical_control": "N1",
+  "neural_arms": [
+    "N0",
+    "N1",
+    "A",
+    "I",
+    "J",
+    "J0",
+    "J30"
+  ],
+  "diagnostic_gp": [
+    "G0"
+  ],
+  "archive_only": [
+    "CHAINMAP/P",
+    "CONTACTPH/B",
+    "TDRPH/K"
+  ],
+  "context_pca": [
+    32,
+    32
+  ],
+  "electronic_dims": [
+    41,
+    11,
+    2
+  ],
+  "geometry": {
+    "min_views": 2,
+    "min_sin": 0.2,
+    "eps_angstrom": 1e-06,
+    "token": 8,
+    "out": 16
+  },
+  "head": [
+    391,
+    256,
+    1
+  ],
+  "p_native_2d": 0.0,
+  "p_native_3d": 0.0,
+  "p_fp": 0.2,
+  "p_head": 0.5,
+  "p_head_override": {
+    "J30": 0.3
+  },
+  "batch": 24,
+  "drop_last": false,
+  "balanced": false,
+  "epochs": [
+    10,
+    60
+  ],
+  "lr_head": 0.0003,
+  "lr_joint_native": 0.0001,
+  "lr_joint_other": 0.001,
+  "weight_decay": 0.02,
+  "clip": 5.0,
+  "align": 0.08,
+  "gate_entropy": 0.08,
+  "target_mean_gt": 0.81,
+  "paired_gain_gt": 0.003,
+  "new_pt": 0,
+  "new_conformer_search": 0,
+  "new_quantum_single_points": 0,
+  "allow_test_retries": false,
+  "authorization": "2026-12-17 user UA3D-REPEAT-POSE/r1 sections 3-9 only, no publication or BASE change",
+  "science_sha": "700f39c9afabff9995d0f9cca432ff45a4767faaebdaa2fdccfae75669b8dd8d",
+  "start_utc": "2026-12-17T08:51:04Z",
+  "deadline": null,
+  "gpu": {
+    "2": "GPU-31456dd5-a421-142b-644b-7a80f482dfb9",
+    "3": "GPU-665c4372-2ad2-31f1-7b34-8ec763ef6b38"
+  },
+  "initial_per_gpu": 1,
+  "max_per_gpu": 4,
+  "gate": {
+    "global_min": 0.8,
+    "task_min": 0.6,
+    "distinct_min": 0.5,
+    "epsilon": 1e-06
+  },
+  "base": 0.804675462276949,
+  "comparisons": [
+    "J-I",
+    "J-A",
+    "J-N1",
+    "J0-N0",
+    "J-J0",
+    "N1-N0",
+    "J30-J",
+    "J-J0-N1+N0",
+    "B-G0"
+  ],
+  "retention_controls": {
+    "J": "I",
+    "I": "N1",
+    "A": "N1",
+    "J30": "J",
+    "J0": "N0",
+    "N1": "N0"
+  },
+  "caps": {
+    "ft": 1470,
+    "gp": 105,
+    "test": 1575,
+    "rows": 264375,
+    "missing": 675,
+    "updates": 2352000,
+    "ph": 0,
+    "surface": 0
+  },
+  "restricted": {
+    "ft": 420,
+    "gp": 105,
+    "test": 525,
+    "rows": 88125,
+    "missing": 225,
+    "updates": 672000
+  },
+  "section10_excluded": {
+    "Z_units": 315,
+    "Z_rows": 52875,
+    "confirmation_pt_updates": 39216,
+    "confirmation_ft": 840,
+    "confirmation_rows": 141000
+  },
+  "stop": [
+    "user",
+    "budget",
+    "unsafe resources",
+    "identity/schema/nonfinite",
+    "conflict",
+    "ambiguous test"
+  ],
+  "bootstrap": [
+    20261217,
+    2000
+  ]
+}
