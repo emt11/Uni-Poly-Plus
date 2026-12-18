@@ -1,0 +1,130 @@
+{
+  "base_changed": false,
+  "controller_exit": 0,
+  "delivery_accepted": true,
+  "formal_test": "COMPLETE",
+  "formal_units": 1680,
+  "gp_fits": 1680,
+  "held_controls": 1470,
+  "implementation": "COMPLETE",
+  "independent_review": "PASS",
+  "missing_3d": 720,
+  "performance_pass": false,
+  "physics_pass": true,
+  "pilot_keys": 64,
+  "plan": "UA3D-OVERLAP/r1",
+  "post_cleanup": "executor verified",
+  "protected_predictions": 1680,
+  "removed_XD": 210,
+  "review_scope": "pre-cleanup execution, statistics, main conclusions and planned cleanup",
+  "revision": "r1-test1",
+  "rows": 282000,
+  "singlepoints": 79387,
+  "strong_innovation": false,
+  "target_met": false,
+  "targets": {
+    "application_pass": true,
+    "better_than_B": true,
+    "fusion_pass": false,
+    "interaction": true,
+    "performance_pass": false,
+    "practical_gain_over_B": false,
+    "representation_pass": false,
+    "retention_pass": false,
+    "stability_pass": true,
+    "strong_application_pass": true,
+    "tolerance": true
+  },
+  "test_code": "11/12 first suite exit 1, affected 7/7 passed after test1 exit 0",
+  "utc": "2026-12-18T03:16:46.651180+00:00",
+  "valid_keys": 3624,
+  "validation": "not used for selection or admission",
+  "stages": {
+    "audit": {
+      "cpu_seconds": 7.011482,
+      "end": "2026-12-18T03:12:05.736105+00:00",
+      "exits": {
+        "0": 1
+      },
+      "gpu_worker_s": 0,
+      "items": 0,
+      "jobs": 1,
+      "peak": {
+        "cpu": 1
+      },
+      "start": "2026-12-18T03:11:57.647268+00:00"
+    },
+    "features": {
+      "cpu_seconds": 8964.143647,
+      "end": "2026-12-18T02:59:17.987721+00:00",
+      "exits": {
+        "0": 24
+      },
+      "gpu_worker_s": 0,
+      "items": 3573,
+      "jobs": 24,
+      "peak": {
+        "cpu": 8
+      },
+      "start": "2026-12-18T02:40:16.485139+00:00"
+    },
+    "fit": {
+      "cpu_seconds": 1028.897542,
+      "end": "2026-12-18T03:08:15.453834+00:00",
+      "exits": {
+        "0": 24
+      },
+      "gpu_worker_s": 1051.003210067749,
+      "items": 210,
+      "jobs": 24,
+      "peak": {
+        "GPU 2": 2,
+        "GPU 3": 1
+      },
+      "start": "2026-12-18T02:59:24.559704+00:00"
+    },
+    "freeze": {
+      "cpu_seconds": 5.6391350000000005,
+      "end": "2026-12-18T03:08:23.849718+00:00",
+      "exits": {
+        "0": 1
+      },
+      "gpu_worker_s": 0,
+      "items": 0,
+      "jobs": 1,
+      "peak": {
+        "cpu": 1
+      },
+      "start": "2026-12-18T03:08:17.764814+00:00"
+    },
+    "pilot": {
+      "cpu_seconds": 612.030519,
+      "end": "2026-12-18T02:40:13.897008+00:00",
+      "exits": {
+        "0": 8
+      },
+      "gpu_worker_s": 0,
+      "items": 64,
+      "jobs": 8,
+      "peak": {
+        "cpu": 8
+      },
+      "start": "2026-12-18T02:38:38.074737+00:00"
+    },
+    "test": {
+      "cpu_seconds": 401.61735899999996,
+      "end": "2026-12-18T03:11:55.404634+00:00",
+      "exits": {
+        "0": 24
+      },
+      "gpu_worker_s": 415.49566102027893,
+      "items": 210,
+      "jobs": 24,
+      "peak": {
+        "GPU 2": 2,
+        "GPU 3": 1
+      },
+      "start": "2026-12-18T03:08:26.108814+00:00"
+    }
+  }
+}

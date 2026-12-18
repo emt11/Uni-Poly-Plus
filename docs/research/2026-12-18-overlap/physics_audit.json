@@ -1,0 +1,64 @@
+{
+  "calls": 79387,
+  "coverage": [
+    {
+      "c0": 368,
+      "min_train": 235,
+      "n": 368,
+      "task": "eea",
+      "valid": 368
+    },
+    {
+      "c0": 554,
+      "min_train": 355,
+      "n": 561,
+      "task": "egb",
+      "valid": 554
+    },
+    {
+      "c0": 3372,
+      "min_train": 2142,
+      "n": 3380,
+      "task": "egc",
+      "valid": 3350
+    },
+    {
+      "c0": 370,
+      "min_train": 236,
+      "n": 370,
+      "task": "ei",
+      "valid": 370
+    },
+    {
+      "c0": 382,
+      "min_train": 244,
+      "n": 382,
+      "task": "eps",
+      "valid": 382
+    },
+    {
+      "c0": 382,
+      "min_train": 244,
+      "n": 382,
+      "task": "nc",
+      "valid": 382
+    },
+    {
+      "c0": 432,
+      "min_train": 276,
+      "n": 432,
+      "task": "xc",
+      "valid": 432
+    }
+  ],
+  "passed": true,
+  "reasons": {
+    "L field consistency": 2,
+    "R field consistency": 4,
+    "R nonconvergence": 1,
+    "invalid T": 9,
+    "missing C0": 8,
+    "non-single or mismatched attachment": 6
+  },
+  "valid": 3624
+}

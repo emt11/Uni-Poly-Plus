@@ -1,0 +1,50 @@
+{
+  "calls": {
+    "cap": 1344,
+    "half": 1792,
+    "main": 1344
+  },
+  "cap": {
+    "q": 0.007405866793756183,
+    "spearman": [
+      0.9995879120879121,
+      0.9998168498168497
+    ]
+  },
+  "common": 64,
+  "coordinate_change": 0,
+  "cpu_seconds": 603.8081222160001,
+  "gates": {
+    "cap": true,
+    "common": true,
+    "half": true,
+    "main": true,
+    "nonconstant": true,
+    "spread": true
+  },
+  "half": {
+    "q": 0.12709726705082397,
+    "spearman": [
+      0.9996794871794871,
+      0.9991300366300366
+    ]
+  },
+  "invalid_valence_entered": 0,
+  "main": 64,
+  "mapping_errors": 0,
+  "passed": true,
+  "remaining_cpu_hours": 2.21266549744442,
+  "sd": [
+    2.4435177311295244,
+    0.2640529612899691
+  ],
+  "spread": 2.457743450547754,
+  "timing_fit": [
+    0.0,
+    0.00013093236498517178,
+    0.0
+  ],
+  "unsupported": {},
+  "untracked": 0,
+  "utc": "2026-12-18T02:40:16.293857+00:00"
+}

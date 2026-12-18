@@ -1,0 +1,130 @@
+{
+  "experiment_id": "UA3D-OVERLAP/r1",
+  "primary": "XD",
+  "primary_control": "AD",
+  "historical_reference": "CONTACTPH-B",
+  "base": "F_PD_N1_F0",
+  "protocol": "paper5_outer",
+  "tasks": [
+    "Eea",
+    "Egb",
+    "Egc",
+    "Ei",
+    "EPS",
+    "Nc",
+    "Xc"
+  ],
+  "pt_seeds": [
+    42,
+    142,
+    242
+  ],
+  "ft_seeds": [
+    42,
+    43
+  ],
+  "folds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "arms": [
+    "AS",
+    "XS",
+    "AD",
+    "XD",
+    "XR",
+    "XT",
+    "XN",
+    "XQ"
+  ],
+  "neural": {
+    "frozen": true,
+    "architecture": "ADD256",
+    "head_dropout": 0.5,
+    "parent_multiplier": 0.5
+  },
+  "physics": {
+    "method": "GFN2-xTB",
+    "field": 0.0005,
+    "audit_field": 0.00025,
+    "cap_shift_angstrom": 0.03,
+    "pilot_keys": 64,
+    "main_fragments": [
+      "M",
+      "L",
+      "R"
+    ],
+    "reuse_full_trimer": true,
+    "max_new_singlepoints": 79702
+  },
+  "gp": {
+    "kernel_count": 17,
+    "pilot": 512,
+    "maxiter": 40,
+    "amplitude_log_sd": 1.6,
+    "signal_prior": 0.92,
+    "noise_prior": 0.08,
+    "dtype": "float64"
+  },
+  "budget": {
+    "new_pt": 0,
+    "new_ft": 0,
+    "new_conformer_search": 0,
+    "gp_fits": 1680,
+    "formal_test_units": 1680,
+    "prediction_rows": 282000,
+    "missing_3d_prediction_rows": 720
+  },
+  "targets": {
+    "macro": 0.81,
+    "historical_base": 0.804675462276949,
+    "historical_b": 0.8126351391732879,
+    "performance_delta": 0.01,
+    "retention_delta": 0.003,
+    "max_pt_sd": 0.003,
+    "max_direction_range": 0.005,
+    "max_task_range": 0.02
+  },
+  "bootstrap": {
+    "replicates": 5000,
+    "seed": 20261218
+  },
+  "start": "2026-12-18T02:14:46Z",
+  "head": "d838f6aa20f8f69e2419483a4bc7101df297342c",
+  "protocol_sha": "f86905acd5b6f51014e3162490fd1a4646e8b2d4d0cde5b1410e2c60547eb4b3",
+  "cpu": [
+    4,
+    8
+  ],
+  "gpu_initial": 1,
+  "gpu_max": 4,
+  "pilot": {
+    "salt": "UA3D-OVERLAP-r1-PILOT",
+    "valid": 0.9,
+    "common": 52,
+    "eps": 1e-10,
+    "spread": 1e-08,
+    "half": [
+      0.2,
+      0.9
+    ],
+    "cap": [
+      0.5,
+      0.75
+    ]
+  },
+  "coverage": [
+    0.95,
+    0.9,
+    100
+  ],
+  "q_salt": "UA3D-OVERLAP-r1-Q",
+  "physical_gpus": [
+    2,
+    3
+  ],
+  "registered_config_sha256": "42a3892bb603db0bdc619073168fce08ace0e272aced7769b7451d3c25fecd9b"
+}

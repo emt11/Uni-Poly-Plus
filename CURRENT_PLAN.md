@@ -1,5 +1,25 @@
 # Uni-Poly-Plus 下一阶段实验方案
 
+## UA3D-OVERLAP/r1 执行登记（2026-12-18 UTC）
+
+用户授权执行附件 v1.0（本地归档），后续明确限物理 GPU 2、3。[公开配置](configs/overlap_r1.json)保留科学参数，原始配置、设备 UUID 和工作树记录留在本地。Sol 单 writer，dev d838f6a，02:14:46 UTC 起算，按工作量累计，无新增绝对期限。原文档改动不动。上一轮 HEAD 归档补记复核通过、清理待办，保护 CHAINMAP 和 CONTACTPH 的全部共用依赖。下文 REPEAT-POSE 是历史登记。
+
+原 BASE 不变，历史 B 只读。按附件第 5–20、25–26 节执行。AS XS AD XD XR XT XN XQ，主 XD 对 AD。paper5_outer 七任务全部 5875 行含缺失 15 行，PT 42/142/242 × FT 42/43，不加折号。复用父 BEST 和 O，0.5P + 17 核，训练折唯一 GP 解，全部冻结进程 exit 0 后排他 TEST。35 折 × 6 × 8 各 1680 个 GP 和正式单元，282000 行次。无 PT、FT、构象搜索或历史重测。无标签 pilot 只在原 T 有效键中按重原子数四分位（等值归低组）、芳香、杂原子分层，SHA256(盐 + 键)，各取至多 4，全局补至 64。主、封端、半场共同有效键计算扰动，非退化 SD > 1e-10。第 10、11 节门槛任一失败即止，保留证据。新增单点含故障至多 79702。原 T 无效键不补算。Q 同样以盐加键哈希。五折均值七项等权，六组单模型均值，目标、稳定性、消融和留存按附件及 AGENTS。不发布权重、不启动备选方向。
+
+MTS 单线程，Uni-Poly 独立窗口，CPU 4 起最多 8，GPU 各 1 起共享至多 4 路，按负载降并发，每半小时巡检。预检后依次各一次 `python -B -m scripts.overlap_register`、`python -B -m pytest -q tests/test_overlap*.py`、`python -B -m scripts.overlap_controller`，控制器按 pilot、features、fit、freeze、test、audit 串行推进，故障修订另记。账本见 results/ua3d_overlap/r1，日志见 logs/ua3d_overlap/r1。独审另列。
+
+**OVERLAP/r1-test1**　02:38:06 UTC 首次登记 exit 0，suite exit 1（11 passed，1 failed）。异常形式电荷注入了 M 裁掉的左单元，现改到保留的中心原子。额外显式拒绝原始两端非单键，防止历史构图的异常键级回退。未启动 controller，消耗 0。原登记、源码和回执保存在本轮 results 与 logs 的 repairs/test1。重登记并仅复测受影响的 invalid、shared_geometry 各一次，保持同一配置、时钟和预算。
+
+**OVERLAP/r1-test1 运行记录**　登记 3afe1e41… 和初版的配置、64 键、210 单元及依赖完全一致。受影响 7 项复测 exit 0。用户补充授权，正式 TEST 完成后仅一名只读子代理独审，共享预算，不用 GPU、不训练、不重测、不改文件。02:38:36 UTC 控制器启动，CPU 从 4 升至 8。02:40:16 无标签门槛通过，64/64，共 4480 单点，半场 Q 0.127，封端 Q 0.007。02:59:24 全量通过，3624/3646，79387 次。物理 2、3 各一路起步，主机 PID 与本地 PID 不同，未将无法核实的主机 PID 视为可加并发的依据。
+
+**OVERLAP/r1-test1 正式结果**　03:08:23 UTC 冻结进程 exit 0，03:08:26 首个正式 TEST 启动。8 个试验、24 个全量电子、24 个拟合、1 个冻结、24 个正式评价和 1 个复算作业均 exit 0。按启动至回收统计，GPU 2 在调度衔接处短暂达到 2 路，GPU 3 峰值 1 路。03:12:08 控制器 exit 0，1680 个独立 GP、1680 个正式单元、282000 行次，含 720 缺 3D。XD 六组平均 0.813，6/6 超过 0.810，达到稳定性门槛。相对指定 BASE 为 +8.609 千分点，项目性能未通过。主差 XD−AD 为 +2.028 千分点，结构重加权区间跨零，融合、差分机制和留存未通过。XR 为对照，不改主候选或 BASE。详见[中文报告](docs/research/2026-12-18-overlap/README.md)和[完整精度](docs/research/2026-12-18-overlap/summary.json)。
+
+**收尾**　执行和数值[独审通过](docs/research/2026-12-18-overlap/independent_review.md)，项目性能和研究总目标未通过。按本地依赖清单删除 XD 210 份权重及一次性入口、专用测试与合成件。复核全部 1470 份对照权重与 1680 份预测，保留原父模型、推理依赖、注册源码和故障证据。原入口按登记保存在本地 source.zip，不可重跑正式 TEST。最终状态见 [closeout.json](docs/research/2026-12-18-overlap/closeout.json)。无后续作业。
+
+**公开归档**　用户授权本轮收尾并推送 GitHub 的 dev 分支。发布留存实现、科学配置、[研究报告](docs/research/2026-12-18-overlap/README.md)、逐折汇总和独审结论。仅用 `python -B docs/research/2026-12-18-overlap/verify.py` 复算公开表，检查发布差异与哈希。公开归档不包含原始数据、模型权重、逐行预测、运行缓存和日志。下文第 10.1 节的 887 维同输入对照仍属未执行提案。
+
+## 上轮归档 UA3D-REPEAT-POSE/r1
+
 > **2026-12-18 更新**　[本轮正式 TEST 与独立复核](docs/research/2026-12-18/README.md)已完成。J 的六组平均 macro R² 为 0.789，0/6 超过 0.810。主机制与性能目标均未通过，BASE 保持不变。下文保留原方案和执行修订。另见[上一轮计划与历史记录](https://github.com/emt11/Uni-Poly-Plus/blob/eec116bd7998ce423935c5bc00ec4484648b1cde/CURRENT_PLAN.md)。
 
 **用三聚体中连续两次重复单元的相对位姿，直接预测聚合物性质**

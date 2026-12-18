@@ -179,6 +179,12 @@ A、B 正式 TEST 完成，B0 物理可行性通过。三阶段在清理前均�
 
 [五轮结果与七任务对照](docs/research/2026-12-17/README.md) · [完整精度](docs/research/2026-12-17/models.csv) · [配对与交互](docs/research/2026-12-17/contrasts.csv) · [正式运行与收尾](CURRENT_PLAN.md)
 
+## UA3D-OVERLAP/r1（2026-12-18）
+
+r1-test1 在原七任务上完成 1680 个正式 TEST 单元、282000 行预测，执行与数值独审通过。XD 六组平均 Macro R² 0.813，6/6 高于 0.810，稳定性达标。XD−AD 为 +2.028 千分点，结构重加权区间跨零。相对历史 CONTACTPH-B 为 +0.649 千分点，相对指定 BASE 为 +8.609 千分点。差分表征、条件融合、项目性能和正提升留存未通过。原始片段对照 XR 均值 0.815，仅作后续线索。共享开发评价，未更换主候选或 BASE。
+
+[中文报告](docs/research/2026-12-18-overlap/README.md) · [完整精度](docs/research/2026-12-18-overlap/summary.json) · [收尾与审查](docs/research/2026-12-18-overlap/closeout.json)
+
 ## 原文归档
 
 压缩前的工作树全文（含历史内嵌结果、事故、真实退出、清理清单和当时未提交的补记）保存在本地 Git 引用 `refs/archive/project-history/20261208-before-summary`。用 `git show refs/archive/project-history/20261208-before-summary` 读取。Git blob ID 为 `cb443b9a43922be47263440fe02a454724f1b22e`，远端共享版本可从 Git 历史查看。旧运行目录部分已清理，缺失的旧入口以本地原文归档为准。
